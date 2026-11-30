@@ -276,8 +276,9 @@ channels <- c("Fp1", "Fz", "F3", "F7", "FT9", "PO7", "FC1",
               "CP6", "CP2", "Cz", "C4", "AFz", 
               "FT10", "PO8", "FC2", "F4", "F8", "Fp2", "FCz")
 time_windows <- c("50150", "150275", "275425")
+time_windows_extended <- c("50150", "150275", "275425", "250350", "330430", "4001000")
 
-for ( t in time_windows) {
+for ( t in time_windows_extended) {
   eval(parse(text=paste0('df_',t,' <- as.data.frame(NA)')))
   for (s in subjects) {
     tryCatch({
@@ -337,8 +338,13 @@ df_275425 <- filter(df_275425, ID %in% subjects_275425)
 df_even_275425 <- filter(df_even_275425, ID %in% subjects_275425)
 df_odd_275425 <- filter(df_odd_275425, ID %in% subjects_275425)
 
+df_250350 <- filter(df_250350, ID %in% subjects_150275)
+df_330430 <- filter(df_330430, ID %in% subjects_275425)
+df_4001000 <- filter(df_4001000, ID %in% subjects_275425)
+
 # load(file=here::here("./data/ERP_data.RData"))
 save(df_50150, df_150275, df_275425,
+     df_250350, df_330430, df_4001000,
      df_even_50150, df_even_150275, df_even_275425,
      df_odd_50150, df_odd_150275, df_odd_275425,
      file=here::here("./data/ERP_data.RData"))
@@ -449,6 +455,9 @@ spearman_brown[,2:ncol(spearman_brown)] <- round(spearman_brown[,2:ncol(spearman
 save(df_150275,
      df_50150,
      df_275425,
+     df_250350,
+     df_330430,
+     df_4001000,
      file=here::here("./data/BUDS_data02_ERP.RData"))
 
 save(df_even_50150_fz, df_even_150275_cz, df_even_275425_pz, file=here::here("./data/BUDS_split_half_even.RData"))

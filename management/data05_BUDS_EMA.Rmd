@@ -476,6 +476,10 @@ data %>%
 df_50150_fz_ema <- residualizing(df_50150_fz)
 df_150275_cz_ema <- residualizing(df_150275_cz)
 df_275425_pz_ema <- residualizing(df_275425_pz)
+
+df_250350_cz_ema <- residualizing(df_250350_cz)
+df_330430_pz_ema <- residualizing(df_330430_pz)
+df_4001000_pz_ema <- residualizing(df_4001000_pz)
 ```
 
 ## Clean ema data and calculate NA cubed
@@ -496,6 +500,30 @@ df_275425_pz_ema <- df_275425_pz_ema %>%
   arrange(ID,daysFrom,tm_start) %>%
   mutate(na_cubert = na^(1/3),
          na_cubert_z = scale(na_cubert, center=T, scale=T))
+
+df_250350_cz_ema <- df_250350_cz_ema %>%
+  group_by(ID,daysFrom,slot) %>%
+  arrange(tm_start) %>%
+  filter(row_number()==1) %>%
+  arrange(ID,daysFrom,tm_start) %>%
+  mutate(na_cubert = na^(1/3),
+         na_cubert_z = scale(na_cubert, center=T, scale=T))
+
+df_330430_pz_ema <- df_330430_pz_ema %>%
+  group_by(ID,daysFrom,slot) %>%
+  arrange(tm_start) %>%
+  filter(row_number()==1) %>%
+  arrange(ID,daysFrom,tm_start) %>%
+  mutate(na_cubert = na^(1/3),
+         na_cubert_z = scale(na_cubert, center=T, scale=T))
+
+df_4001000_pz_ema <- df_4001000_pz_ema %>%
+  group_by(ID,daysFrom,slot) %>%
+  arrange(tm_start) %>%
+  filter(row_number()==1) %>%
+  arrange(ID,daysFrom,tm_start) %>%
+  mutate(na_cubert = na^(1/3),
+         na_cubert_z = scale(na_cubert, center=T, scale=T))
 ```
 
 
@@ -503,5 +531,9 @@ df_275425_pz_ema <- df_275425_pz_ema %>%
 ```{r}
 save(df_50150_fz, df_50150_fz_ema, 
      df_150275_cz, df_150275_cz_ema,
-     df_275425_pz, df_275425_pz_ema, file=here::here("./data/BUDS_do02.RData"))
+     df_275425_pz, df_275425_pz_ema, 
+     df_250350_cz, df_250350_cz_ema,
+     df_330430_pz, df_330430_pz_ema,
+     df_4001000_pz, df_4001000_pz_ema, 
+     file=here::here("./data/BUDS_do02.RData"))
 ```

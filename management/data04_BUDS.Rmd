@@ -134,6 +134,10 @@ merge_self_report_with_erp <- function(data, electrode, behavioral_data) {
 df_50150_fz <- merge_self_report_with_erp(data=df_50150, electrode=c("Fz"), BUDS_cleaning05)
 df_150275_cz <- merge_self_report_with_erp(data=df_150275, electrode=c("Cz"), BUDS_cleaning05)
 df_275425_pz <- merge_self_report_with_erp(data=df_275425, electrode=c("Pz"), BUDS_cleaning05)
+
+df_250350_cz <- merge_self_report_with_erp(data=df_250350, electrode=c("Cz"), BUDS_cleaning05)
+df_330430_pz <- merge_self_report_with_erp(data=df_330430, electrode=c("Pz"), BUDS_cleaning05)
+df_4001000_pz <- merge_self_report_with_erp(data=df_4001000, electrode=c("Pz"), BUDS_cleaning05)
 ```
 
 # Save files
@@ -141,5 +145,8 @@ df_275425_pz <- merge_self_report_with_erp(data=df_275425, electrode=c("Pz"), BU
 save(df_50150_fz,
      df_150275_cz,
      df_275425_pz,
+     df_250350_cz,
+     df_330430_pz,
+     df_4001000_pz,
      file=here::here("./data/BUDS_do01.RData"))
 ```
