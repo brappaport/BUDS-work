@@ -1,0 +1,918 @@
+---
+title     : "Neighborhood socioeconomic status and adolescent brain responses to peer feedback: Testing relationships with negative and positive affect assessed outside of the lab"
+shorttitle    : "Neighborhood SES & brain response to peer feedback"
+
+bibliography      : "BUDS.bib"
+floatsintext      : yes
+linenumbers       : no
+draft             : no
+mask              : no
+figurelist        : no
+tablelist         : no
+footnotelist      : no
+
+classoption       : "man, donotrepeattitle"
+csl               : 'apa7.csl'
+documentclass     : "apa7"
+output            : papaja::apa6_pdf
+  
+editor_options: 
+  markdown: 
+  wrap: sentence
+
+params:
+  show_headers: false
+  
+header-includes:
+  - \usepackage{setspace}
+  - \AtBeginEnvironment{tabular}{\singlespacing}
+  - \AtBeginEnvironment{lltable}{\singlespacing}
+  - \AtBeginEnvironment{tablenotes}{\doublespacing}
+  - \captionsetup[table]{font={stretch=1.5}}
+  - \captionsetup[figure]{font={stretch=1.5}}
+ # - \usepackage{lscape}
+#  - \newcommand{\blandscape}{\begin{landscape}}
+  # - \newcommand{\elandscape}{\end{landscape}}
+  
+  - \AtBeginDocument{\let\maketitle\relax} # no title page
+  
+  - \raggedbottom
+  - \usepackage{helvet}
+  - \renewcommand{\rmdefault}{phv} % Use Helvetica for serif
+  - \renewcommand{\sfdefault}{phv} % Use Helvetica for sans-serif
+  
+  - \usepackage{caption} # Makes figures and table starts with S as in Figure S1.
+  - \DeclareCaptionLabelFormat{Sformat}{#1 S#2}     
+  - \captionsetup[table]{labelformat=Sformat}  
+  - \captionsetup[figure]{labelformat=Sformat} 
+---
+
+```{r analysis-preferences}
+knitr::opts_chunk$set(set.seed(312), warning=FALSE, message=FALSE, include=FALSE, papaja.title_page = FALSE) # default chunk options
+options(width=80, Ncpus = 6, mc.cores=6, max.print=1000000, scipen = 999) # RStudio console options: set width, multiple cores, and do not use scientific notation
+rm(list=ls())     #Remove everything from environment
+cat("\014")       #Clear Console
+
+  library(haven)      #helps import stata
+  library(here)       #nice file paths
+  library(psych)      #used for statistical analyses
+  library(Hmisc)
+  library(purrr)
+  library(haven)      #to import SPSS files
+# Models
+  library(lmerTest)
+  library(glmmTMB)
+  library(lsr)        #cohensD
+# Plotting
+  library(ggplot2)    #creates plots
+  library(ggpubr)
+  library(ggeffects)
+  library(sjPlot)
+  library(interactions)
+  library(emmeans) # testing simple slopes
+    
+  library(eegUtils)
+  library(gridExtra)
+    
+  library(Rmisc)
+  library(grid)
+  library(broom.mixed)
+
+# General tools
+  library(tidyverse)  #plotting/cleaning, etc.
+  library(papaja)
+  library(workflowr)  #helps with workflow
+
+here <- here::here
+r_refs("BUDS.bib")
+```
+
+```{r Load data}
+here::i_am("BUDS_manuscript_working.Rmd")
+
+load(file=here::here("../data/BUDS_do02.RData")) # ERP and self-report data
+load(file=here("../data/BUDS_behavior.RData")) # ERP behavioral data
+load(file=here("../data/BUDS_do03_gaplots.RData")) # Grand average data
+spearman_brown_raw <- read.csv(file=here("../tables/spearman_brown.csv")) # Internal consistency table
+```
+
+```{r Functions}
+# from https://www.r-bloggers.com/2020/07/create-a-publication-ready-correlation-matrix-with-significance-levels-in-r/
+
+round3 <- function(var) {
+  sprintf("%.3f",var)
+}
+
+correlation_matrix <- function(df,
+                               type = "pearson",
+                               digits = 3,
+                               decimal.mark = ".",
+                               use = "all",
+                               show_significance = TRUE,
+                               replace_diagonal = FALSE,
+                               replacement = ""){
+  
+  # check arguments
+  stopifnot({
+    is.numeric(digits)
+    digits >= 0
+    use %in% c("all", "upper", "lower")
+    is.logical(replace_diagonal)
+    is.logical(show_significance)
+    is.character(replacement)
+  })
+  # we need the Hmisc package for this
+  require(Hmisc)
+  
+  # retain only numeric and boolean columns
+  isNumericOrBoolean = vapply(df, function(x) is.numeric(x) | is.logical(x), logical(1))
+  if (sum(!isNumericOrBoolean) > 0) {
+    cat('Dropping non-numeric/-boolean column(s):', paste(names(isNumericOrBoolean)[!isNumericOrBoolean], collapse = ', '), '\n\n')
+  }
+  df = df[isNumericOrBoolean]
+  
+  # transform input data frame to matrix
+  x <- as.matrix(df)
+  
+  # run correlation analysis using Hmisc package
+  correlation_matrix <- Hmisc::rcorr(x, type = )
+  R <- correlation_matrix$r # Matrix of correlation coeficients
+  p <- correlation_matrix$P # Matrix of p-value
+  
+  # transform correlations to specific character format
+  Rformatted = formatC(R, format = 'f', digits = digits, decimal.mark = decimal.mark)
+  
+  # if there are any negative numbers, we want to put a space before the positives to align all
+  if (sum(R < 0) > 0) {
+    Rformatted = ifelse(R > 0, paste0(' ', Rformatted), Rformatted)
+  }
+  
+  # add significance levels if desired
+  if (show_significance) {
+    # define notions for significance levels; spacing is important.
+    stars <- ifelse(is.na(p), "   ", ifelse(p < .001, "***", ifelse(p < .01, "** ", ifelse(p < .05, "*  ", "   "))))
+    Rformatted = paste0(Rformatted, stars)
+  }
+  # build a new matrix that includes the formatted correlations and their significance stars
+  Rnew <- matrix(Rformatted, ncol = ncol(x))
+  rownames(Rnew) <- colnames(x)
+  colnames(Rnew) <- paste(colnames(x), "", sep =" ")
+  
+  # replace undesired values
+  if (use == 'upper') {
+    Rnew[lower.tri(Rnew, diag = replace_diagonal)] <- replacement
+  } else if (use == 'lower') {
+    Rnew[upper.tri(Rnew, diag = replace_diagonal)] <- replacement
+  } else if (replace_diagonal) {
+    diag(Rnew) <- replacement
+  }
+  
+  return(Rnew)
+}
+
+lmer_adi_interaction_table <- function(data) {
+  new_model <- data.frame(model = c("Both","Like","Dislike"),
+                            beta = NA, 
+                            p = NA)
+new_model$beta <- c(broom.mixed::tidy(lmer(formula = ERP ~ Feedback*Voting*ADI_NATRANK_c + (1 | ID), REML=TRUE, data = data))[8,4], broom.mixed::tidy(lmer(formula = ERP ~ Feedback*ADI_NATRANK_c + (1 | ID), REML=TRUE, data = filter(data, Voting=="Like")))[4,4],
+                        broom.mixed::tidy(lmer(formula = ERP ~ Feedback*ADI_NATRANK_c + (1 | ID), REML=TRUE, data = filter(data, Voting=="Dislike")))[4,4])
+
+new_model$p <- c(broom.mixed::tidy(lmer(formula = ERP ~ Feedback*Voting*ADI_NATRANK_c + (1 | ID), REML=TRUE, data = data))[8,8], broom.mixed::tidy(lmer(formula = ERP ~ Feedback*ADI_NATRANK_c + (1 | ID), REML=TRUE, data = filter(data, Voting=="Like")))[4,8],
+                        broom.mixed::tidy(lmer(formula = ERP ~ Feedback*ADI_NATRANK_c + (1 | ID), REML=TRUE, data = filter(data, Voting=="Dislike")))[4,8])
+new_model
+}
+
+plot_stats <- function(model, var) {
+  temp_stats <- tidy(model) %>% 
+    dplyr::filter(term==var) %>%
+    dplyr::select(estimate,p.value) %>%
+    round3(.)
+  paste0("b = ", temp_stats[1], ", p = ", temp_stats[2])
+}
+
+ses_lm <- function(data, y) {
+  y <- enquo(y)
+
+  model_formula <- formula(paste0(quo_name(y), "~ ADI_NATRANK_z + site + Age_c + demo_child_sex + StressCT_z + StressTH_z + IDAS_depression_z + IDAS_anxiety_z"))
+  lm(model_formula, data = data)
+}
+
+apa_printlm <- function(model) {
+  glue_apa_results(broom::tidy(model, conf.int = TRUE)
+    , est_glue = "$\\beta=<<estimate>>$, 95% CI [<<conf.low>>,<<conf.high>>]"
+    , stat_glue = "*p*<<add_equals2(p.value)>>"
+    , term_names = sanitize_terms(make.names(names(coef(model))))
+)
+}
+
+# Make my own apa_printlm function that does not include t stats
+add_equals2 <- function(p_value) {
+  for (p in p_value) {
+    if (p < 0.001) {
+      return("< 0.001")
+    } else {
+      return(paste0("=", format(p_value, digits = 2, nsmall =2)))
+    }
+  }
+}
+
+lm_results <- function(model, var) {
+  tidy(model, conf.int=TRUE) %>%
+    filter(term==var) %>%
+    mutate(stat = paste0("$\\beta$=",round3(estimate), ", 95% CI= [",round3(conf.low), ", ", round3(conf.high),"], *p*=",round3(p.value))) %>%
+    select(stat)
+}
+
+apa_printt <- function(model) {
+  glue_apa_results(broom::tidy(model, conf.int = TRUE)
+    , est_glue = "*t*(<<parameter>>)=<<statistic>>, 95% CI [<<conf.low>>,<<conf.high>>]"
+    , stat_glue = "*p*<<add_equals2(p.value)>>"
+    , term_names = sanitize_terms(make.names(names(coef(model))))
+)
+}
+```
+
+# Supplement for *Neighborhood socioeconomic status and adolescent brain responses to peer feedback: Testing relationships with negative and positive affect assessed outside of the lab*
+
+```{r, include=TRUE, dpi=400, fig.cap="Topographic maps of P2 and P300 to high-value peer acceptance, high-value peer rejection, and high-value peer acceptance relative to high-value peer rejection. Color scales are in amplitude (µV)."}
+
+chanlocs <- eegUtils::electrode_locations(read.csv(here::here('../data/topo_plots/chanlocs32.csv')), montage="biosemi64")
+ga_acc <- read.delim(here('../data/topo_plots/ga_highvalue_acceptance_AA (Acc-Acc).txt'))%>%
+  pivot_longer(cols=c(-time),
+               values_to ="amplitude", names_to="electrode")
+ga_rej <- read.delim(here('../data/topo_plots/ga_highvalue_rejection_AR (Acc-Rej).txt'))%>%
+  pivot_longer(cols=c(-time),
+               values_to ="amplitude", names_to="electrode")
+ga_diff <- read.delim(here('../data/topo_plots/ga_highvalue_acc_rej_difference_BIN5=B1-B2.txt'))%>%
+  pivot_longer(cols=c(-time),
+               values_to ="amplitude", names_to="electrode")
+
+scaling_factor=0.45
+# Create grobs for the column titles
+
+title_p2 <- textGrob("P2", gp=gpar(fontsize=14, fontface="bold"))
+title_p300 <- textGrob("P300", gp=gpar(fontsize=14, fontface="bold"))
+
+title_acc <- textGrob("Acceptance", gp=gpar(fontsize=14, fontface="bold"), rot=90)
+title_rej <- textGrob("Rejection", gp=gpar(fontsize=14, fontface="bold"), rot=90)
+title_diff <- textGrob("Acceptance > \nRejection", gp=gpar(fontsize=14, fontface="bold"), rot=90)
+
+chanlocs <- chanlocs %>%
+  mutate(electrode = case_match(electrode, "Poz" ~ "POz",
+                          .default=electrode))
+
+chanlocs2 <- chanlocs %>%
+  mutate(electrode = ifelse(chanlocs$electrode %in% c("Pz", "Cz"), 
+                             chanlocs$electrode, 
+                             NA))
+
+
+plot1 <- topoplot(ga_acc,time_lim=c(150,275), chanLocs=chanlocs, contour=TRUE, interp_limit="skirt", chan_marker="none", scaling=scaling_factor, fill_title="", verbose=FALSE) +
+ scale_fill_viridis_c(name = "Amplitude (μV)") +
+ annotate("text", x=1, y=45, label = "Fz", color = "black", size=3) +
+ annotate("text", x=1, y=0, label = "Cz", color = "black", size=3) +
+  annotate("text", x=1, y=-45, label = "Pz", color = "black", size=3)
+plot2 <- topoplot(ga_acc,time_lim=c(275,425), chanLocs=chanlocs, contour=TRUE, interp_limit="skirt", chan_marker="none", scaling=scaling_factor, verbose=FALSE) +
+  scale_fill_viridis_c(name = "Amplitude (μV)") +
+ annotate("text", x=1, y=45, label = "Fz", color = "black", size=3) +
+ annotate("text", x=1, y=0, label = "Cz", color = "black", size=3) +
+  annotate("text", x=1, y=-45, label = "Pz", color = "black", size=3)
+
+plot3 <- topoplot(ga_rej,time_lim=c(150,275), chanLocs=chanlocs, contour=TRUE, interp_limit="skirt", chan_marker="none", scaling=scaling_factor, fill_title="", verbose=FALSE) +
+    scale_fill_viridis_c(name = "Amplitude (μV)") +
+ annotate("text", x=1, y=45, label = "Fz", color = "black", size=3) +
+ annotate("text", x=1, y=0, label = "Cz", color = "black", size=3) +
+  annotate("text", x=1, y=-45, label = "Pz", color = "black", size=3)
+plot4 <- topoplot(ga_rej,time_lim=c(275,425), chanLocs=chanlocs, contour=TRUE, interp_limit="skirt", chan_marker="none", scaling=scaling_factor, verbose=FALSE) +
+    scale_fill_viridis_c(name = "Amplitude (μV)") +
+ annotate("text", x=1, y=45, label = "Fz", color = "black", size=3) +
+ annotate("text", x=1, y=0, label = "Cz", color = "black", size=3) +
+  annotate("text", x=1, y=-45, label = "Pz", color = "black", size=3)
+
+plot5 <- topoplot(ga_diff,time_lim=c(150,275), chanLocs=chanlocs, contour=TRUE, interp_limit="skirt", chan_marker="none", scaling=scaling_factor, fill_title="", verbose=FALSE) +
+    scale_fill_viridis_c(name = "Amplitude (μV)") +
+ annotate("text", x=1, y=45, label = "Fz", color = "black", size=3) +
+ annotate("text", x=1, y=0, label = "Cz", color = "black", size=3) +
+  annotate("text", x=1, y=-45, label = "Pz", color = "black", size=3)
+plot6 <- topoplot(ga_diff,time_lim=c(275,425), chanLocs=chanlocs, contour=TRUE, interp_limit="skirt", chan_marker="none", scaling=scaling_factor, verbose=FALSE) +
+    scale_fill_viridis_c(name = "Amplitude (μV)") +
+ annotate("text", x=1, y=45, label = "Fz", color = "black", size=3) +
+ annotate("text", x=1, y=0, label = "Cz", color = "black", size=3) +
+  annotate("text", x=1, y=-45, label = "Pz", color = "black", size=3)
+
+grid.arrange(textGrob(""), title_p2, title_p300,
+             title_acc,plot1,plot2,
+             title_rej,plot3,plot4,
+             title_diff,plot5,plot6,
+             layout_matrix = rbind(seq(1,3), seq(4,6), seq(7,9), seq(10,12)),
+             heights = c(0.1, 1, 1, 1),
+             widths = c(0.2, 1, 1)
+)
+```
+
+```{r, results='asis', include=TRUE}
+spearman_brown <- spearman_brown_raw %>%
+  select(-X,-AR_AA) %>%
+  filter(`Time_windows`!="Fz 50-150ms")
+spearman_brown[,1] <- c("P2", "P300")
+colnames(spearman_brown) <- c("ERP Component","HV Acceptance","HV Rejection","LV Acceptance","LV Rejection","HV Acceptance > \nHV Rejection")
+spearman_brown <- t(spearman_brown)
+colnames(spearman_brown) <- spearman_brown[1,]
+spearman_brown <- spearman_brown[-1,]
+
+apa_table(spearman_brown,
+          note="HV= High-value peer, LV= Low-value peer",
+          caption="Spearman Brown coefficients of split-half reliability for each ERP component")
+```
+
+```{r, results='asis', include=TRUE}
+dependability <- data.frame(Condition = c("HV Acceptance","HV Rejection","LV Acceptance","LV Rejection"),
+           P2 = c("13", "11", "11", "13"),
+           P300 = c("15", "13", "14", "14"),
+           P2 = c(0.81, 0.82, 0.82, 0.80),
+           P300 = c(0.79, 0.80, 0.80, 0.80))
+
+apa_table(dependability,
+  col_spanners=list(
+    "Trials for 70\\% dependability" = c(2, 3),
+    "Overall dependability" = c(4, 5)),
+  col.names = c("Condition","P2","P300","P2","P300"),
+  caption="Minimum number of trials needed to achieve at least 70% dependability, and overall dependability of P2 and P300 with up to 25 trials each.",
+  note = "HV = high-value peer, LV = low-value peer.",
+  align = c("p{3.5cm}", rep("p{2cm}", 4))
+)
+```
+# Methods and Materials
+
+## Participants
+General inclusion criteria included: (a) Tanner Pubertal Stage $\ge 3$ (1), (b) parental and child fluency in English, (c) Wechsler Abbreviated Scale of Intelligence-II (WASI-II) \> 85 (2), (d) ownership of a personal smartphone (android or iOS), and (e) right-handedness. General exclusion criteria included: (a) history of head injury or neurological disorders, (b) current moderate or severe substance use disorder, and (c) lifetime history of bipolar or psychotic disorders, oppositional defiant disorder, conduct disorder, organic mental disorder, or developmental disorder.
+
+## Procedure
+### EEG recording and processing
+
+EEG data were digitized at a 500 Hz sampling rate, and referenced online to FCz. Vertical and horizontal EOG data were recorded, and electrode impedances were maintained below 20 K$\Omega$. EEG data were processed offline using EEGLAB version 2022.1 [@delormeEEGLABOpenSource2004] and ERPLAB version 9.00 [@lopez-calderonERPLABOpensourceToolbox2014] toolboxes in MATLAB version r2022b. Independent component analysis (ICA) and automated identification (ICLabel version 1.4) were used to identify and correct for ocular artifacts prior to artifact rejection. The criteria applied for artifact rejection were a voltage step of more than 35 µV between sample points, a voltage difference of 100 µV within a trial, or a minimum voltage difference of less than 0.50 µV within 500ms intervals. Data were re-referenced offline using an average mastoid reference. A 60Hz notch filter and a second-order digital Butterworth filter with a bandpass from 0.1--30Hz were applied. Trials were epoched from -200--2000ms from the feedback and baseline-adjusted by subtracting the average amplitude for 200ms prior to the feedback onset (-200--0ms).
+
+### Neighborhood SES: Area Deprivation Index (ADI)
+
+In cases when ADI values were missing (e.g., inability to accurately estimate ADI in block groups where an unusually large number of people lived), it was estimated using the ADI of the nearest block group with available data (often \<1 mile from the original address). **However, for four participants these addresses were outside of the USA or could not be obtained, and thus were not included in analyses.**
+
+### Ecological momentary assessment (EMA)
+
+Positive affect reflected the sum of "happy," "excited," and "supported" items, whereas negative affect reflected the sum of "angry," "anxious," "sad," and "rejected" items. List-wise deletion was used such that if, for example, "sad" was skipped, the negative affect composite score was missing for that participant at that time point; however, multilevel models, such as those used in these analyses, accommodate missing data in the dependent variable [@wuAnticipatoryConsummatoryPleasure2017]. Participants were compensated \$1 for every completed set of questions for a maximum of \$3 per day and \$21 total over the course of a week.
+
+# Results 
+
+```{r}
+df_BUDS_rating_it_pt <- df_BUDS_rating_it_pt %>%
+mutate(site = case_when(ID < 9000 ~ "NYC",
+                          ID > 8999 ~ "Chicago"))
+# 
+# ratings_model <- anova(lm(aov(rating ~ site + Feedback*Voting + Error(ID/(Feedback*Voting)), df_BUDS_rating_it_pt))) # wrapping with lm() to make it work with apa_print
+# 
+# df_BUDS_rating_it_pt_wide <- df_BUDS_rating_it_pt %>%
+#   pivot_wider(id_cols=ID, names_from = c(Feedback, Voting), values_from = rating, values_fn = mean)
+# 
+# ttest_like <- t.test(df_BUDS_rating_it_pt_wide$Accept_Like, df_BUDS_rating_it_pt_wide$Reject_Like, paired=TRUE)
+# ttest_dislike <- t.test(df_BUDS_rating_it_pt_wide$Accept_Dislike, df_BUDS_rating_it_pt_wide$Reject_Dislike, paired=TRUE)
+# 
+# accept_like <- paste0("Acceptance mean=",round(mean(df_BUDS_rating_it_pt_wide$Accept_Like, na.rm=TRUE),2)," (",round(sd(df_BUDS_rating_it_pt_wide$Accept_Like, na.rm=TRUE),2),")")
+# reject_like <- paste0("Rejection mean=",round(mean(df_BUDS_rating_it_pt_wide$Reject_Like, na.rm=TRUE),2)," (",round(sd(df_BUDS_rating_it_pt_wide$Reject_Like, na.rm=TRUE),2),")")
+# 
+# accept_dislike <- paste0("Acceptance mean=",round(mean(df_BUDS_rating_it_pt_wide$Accept_Dislike, na.rm=TRUE),2)," (",round(sd(df_BUDS_rating_it_pt_wide$Accept_Dislike, na.rm=TRUE),2),")")
+# reject_dislike <- paste0("Rejection mean=",round(mean(df_BUDS_rating_it_pt_wide$Reject_Dislike, na.rm=TRUE),2)," (",round(sd(df_BUDS_rating_it_pt_wide$Reject_Dislike, na.rm=TRUE),2),")")
+# 
+# d_like <- paste0("Cohen's D=",round(cohensD(df_BUDS_rating_it_pt_wide$Accept_Like, df_BUDS_rating_it_pt_wide$Reject_Like, method="paired"),2),", ",accept_like,", ",reject_like)
+# d_dislike <- paste0("Cohen's D=",round(cohensD(df_BUDS_rating_it_pt_wide$Accept_Dislike, df_BUDS_rating_it_pt_wide$Reject_Dislike, method="paired"),2),", ",accept_dislike,", ",reject_dislike)
+# 
+# ttest_rejection <- t.test(df_BUDS_rating_it_pt_wide$Reject_Dislike, df_BUDS_rating_it_pt_wide$Reject_Like, paired=TRUE)
+```
+
+```{r}
+df_BUDS_rating_it_pt2 <- df_BUDS_rating_it_pt %>%
+    dplyr::group_by(ID, Condition) %>%
+    dplyr::summarise(rating=mean(rating)) %>%
+    dplyr::ungroup() %>%
+    pivot_wider(names_from = Condition, values_from = rating, id_cols = ID) %>%
+  filter(complete.cases(Acc_Acc)) %>%
+  mutate(beh_AA_AR_z = scale(residuals(lm(Acc_Acc ~ Acc_Rej, .)), center=T, scale=T),
+         beh_AR_AA_z = scale(residuals(lm(Acc_Rej ~ Acc_Acc, .)), center=T, scale=T),
+         beh_RA_RR_z = scale(residuals(lm(Rej_Acc ~ Rej_Rej, .)), center=T, scale=T),
+         beh_AA_RA_z = scale(residuals(lm(Acc_Acc ~ Rej_Acc, .)), center=T, scale=T)) %>%
+  select(ID, starts_with("beh_"))
+
+df_BUDS_rating_it_pt_demo <- df_BUDS_rating_it_pt2 %>%
+  left_join(df_50150_fz, by="ID")
+
+df_BUDS_rating_it_pt_ema <- df_BUDS_rating_it_pt2 %>%
+    full_join(df_50150_fz_ema, by="ID") %>%
+    mutate(na_cubert = na^(1/3))
+
+ratings_ses_model_AA_AR <- ses_lm(df_BUDS_rating_it_pt_demo, beh_AA_AR_z)
+ratings_ses_model_AR_AA <- ses_lm(df_BUDS_rating_it_pt_demo, beh_AR_AA_z)
+
+model_behavioral_rating_ses_ema_na <- glmmTMB(na_cubert ~ ADI_NATRANK_z*beh_AA_AR_z + daysFrom + Age_c + demo_child_sex  + StressCT_z + StressTH_z + IDAS_depression_z + IDAS_anxiety_z + site + (1 | ID),
+                zi = ~ .,
+  data = df_BUDS_rating_it_pt_ema,
+  family=gaussian, REML=TRUE)
+model_behavioral_rating_ses_ema_na_p <- tidy(model_behavioral_rating_ses_ema_na) %>% filter(effect=="fixed",component=="cond",term=="ADI_NATRANK_z:beh_AA_AR_z") %>% select(p.value)
+
+model_behavioral_rating_ses_ema_pa <- glmmTMB(pa ~ ADI_NATRANK_z*beh_AA_AR_z + daysFrom + Age_c + demo_child_sex + site + (1 | ID),
+  data = df_BUDS_rating_it_pt_ema,
+  family=gaussian, REML=TRUE)
+model_behavioral_rating_ses_ema_pa_p <- tidy(model_behavioral_rating_ses_ema_pa) %>% filter(effect=="fixed",component=="cond",term=="ADI_NATRANK_z:beh_AA_AR_z") %>% select(p.value)
+```
+
+## Brain responses to peer feedback
+
+### Task effects: Feedback x Value interaction
+
+```{r}
+erp_to_long <- function(data) {
+  data %>%
+  pivot_longer(cols=c("Acc_Acc","Acc_Rej","Rej_Acc","Rej_Rej"), names_sep = "_", names_to = c("Voting","Feedback"), values_to = "ERP")
+}
+df_150275_cz_long <- erp_to_long(df_150275_cz)
+df_275425_pz_long <- erp_to_long(df_275425_pz)
+
+p2_fv_mlm <- lmer(formula = ERP ~ Feedback*Voting + site + (1 | ID), REML=TRUE, data = df_150275_cz_long)
+p300_fv_mlm <- lmer(formula = ERP ~ Feedback*Voting + site + (1 | ID), REML=TRUE, data = df_275425_pz_long)
+
+ttest_p2_hv <- t.test(df_150275_cz$Acc_Acc, df_150275_cz$Acc_Rej, paired=TRUE)
+ttest_p2_lv <- t.test(df_150275_cz$Rej_Acc, df_150275_cz$Rej_Rej, paired=TRUE)
+ttest_p3_hv <- t.test(df_275425_pz$Acc_Acc, df_275425_pz$Acc_Rej, paired=TRUE)
+ttest_p3_lv <- t.test(df_275425_pz$Rej_Acc, df_275425_pz$Rej_Rej, paired=TRUE)
+
+d_p2_hv <- paste0("Cohen's D=",round(cohensD(df_150275_cz$Acc_Acc, df_150275_cz$Acc_Rej, method="paired"),2))
+d_p2_lv <- paste0("Cohen's D=",round(cohensD(df_150275_cz$Rej_Acc, df_150275_cz$Rej_Rej, method="paired"),2))
+d_p3_hv <- paste0("Cohen's D=",round(cohensD(df_275425_pz$Acc_Acc, df_275425_pz$Acc_Rej, method="paired"),2))
+d_p3_lv <- paste0("Cohen's D=",round(cohensD(df_275425_pz$Rej_Acc, df_275425_pz$Rej_Rej, method="paired"),2))
+```
+
+Omnibus MLMs showed that Peer value interacted with Feedback type to predict ERP mean amplitude for the P2 (`r apa_print(p2_fv_mlm, est_name="\\beta")$full_result$FeedbackRej_VotingRej`) and P300 (`r apa_print(p300_fv_mlm, est_name="\\beta")$full_result$FeedbackRej_VotingRej`).
+Follow-up analyses showed that the P2 (`r paste0(d_p2_lv, ", ", apa_printt(ttest_p2_lv)$full_result)`) and P300 (`r paste0(d_p3_lv, ", ", apa_printt(ttest_p3_lv)$full_result)`) were larger to acceptance than rejection for low-value peers.
+Only the P2 was larger to acceptance than rejection for high-value peers (`r paste0(d_p2_hv, ", ", apa_printt(ttest_p2_hv)$full_result)`), but not the P300 (`r paste0(d_p3_hv, ", ", apa_printt(ttest_p3_hv)$full_r)`).
+
+```{r}
+## REWP
+mean_ses <- mean(df_150275_cz$ADI_NATRANK_z, na.rm=TRUE)
+sd_ses <- sd(df_150275_cz$ADI_NATRANK_z, na.rm=TRUE)
+SES_list <- list(ADI_NATRANK_z=round(c(mean_ses + sd_ses,mean_ses - sd_ses),2)) 
+
+m_p2_idas_acc <- glmmTMB(na_cubert ~ ADI_NATRANK_z*AA_AR_z + daysFrom + Age_z + demo_child_sex + StressCT_z + StressTH_z + IDAS_depression + IDAS_anxiety + site + (1 | ID),
+        zi = ~ .,
+  data = df_150275_cz_ema,
+  family=gaussian, REML=TRUE)
+
+m_p2_acc_idas_ss <- emtrends(m_p2_idas_acc, pairwise ~ADI_NATRANK_z, var="AA_AR_z",at=SES_list, adjust="none")|> test()
+
+## P300
+mean_ses <- mean(df_275425_pz$ADI_NATRANK_z, na.rm=TRUE)
+sd_ses <- sd(df_275425_pz$ADI_NATRANK_z, na.rm=TRUE)
+SES_list <- list(ADI_NATRANK_z=round(c(mean_ses + sd_ses,mean_ses - sd_ses),2)) 
+
+m_p300_idas_acc <- glmmTMB(na_cubert ~ ADI_NATRANK_z*AA_AR_z + daysFrom + Age_c + demo_child_sex + StressCT_z + StressTH_z + IDAS_depression + IDAS_anxiety + site + (1 | ID),
+        zi = ~ .,
+  data = df_275425_pz_ema,
+  family=gaussian, REML=TRUE)
+
+m_p300_acc_idas_ss <- emtrends(m_p300_idas_acc, pairwise ~ADI_NATRANK_z, var="AA_AR_z",at=SES_list, adjust="none")|> test()
+```
+
+```{r include=TRUE, results='asis'}
+model_150275_ema_na_table <- tidy(m_p2_idas_acc,component="cond", conf.int=TRUE) %>%
+  mutate(ci = paste0("[",sprintf("%.3f",conf.low),", ",sprintf("%.3f",conf.high),"]")) %>% # make 95% CI variable
+  select(term,estimate,ci,p.value) %>%
+  filter(row_number() <= n()-2) %>% # remove random effects
+  mutate(term=c("Intercept","SES","P2\\textsubscript{resid}","Time",
+                
+                "Age","Sex",
+                "Stressor count","Stressor severity",
+                "Depression symptoms","Anxiety symptoms","Site","SES x P2\\textsubscript{resid}"),
+         p.value = ifelse(p.value < 0.001, "<0.001", as.character(sprintf("%.3f",p.value))))
+
+model_275425_ema_na_table <- tidy(m_p300_idas_acc,component="cond", conf.int=TRUE) %>%
+  mutate(ci = paste0("[",sprintf("%.3f",conf.low),", ",sprintf("%.3f",conf.high),"]")) %>% # make 95% CI variable
+  select(term,estimate,ci,p.value) %>%
+  filter(row_number() <= n()-2) %>% # remove random effects
+  mutate(term=c("Intercept","SES","P300\\textsubscript{resid}","Time",
+                                "Age","Sex",
+                "Stressor count","Stressor severity",
+                "Depression symptoms","Anxiety symptoms","Site","SES x P300\\textsubscript{resid}"),
+         p.value = ifelse(p.value < 0.001, "<0.001", as.character(sprintf("%.3f",p.value))))
+
+apa_table(list(`P2\\textsubscript{resid}`=model_150275_ema_na_table,
+               `P300\\textsubscript{resid}`=model_275425_ema_na_table),
+          col.names=c("Predictor", "$\\beta$","95\\% CI","\\textit{p} value"),
+          digits=3, escape=FALSE,
+          caption="Fixed effects from MLM models predicting EMA reported negative affect, including stressful life events and depression and anxiety symptoms as covariates.")
+```
+
+### Including only those that reported belief in deception
+
+```{r}
+df_150275_cz_ema_dec <- df_150275_cz_ema %>%
+  group_by(ID,daysFrom,slot) %>%
+  arrange(tm_start) %>%
+  filter(row_number()==1) %>%
+  arrange(ID,daysFrom,tm_start) %>%
+  full_join(df_150275_cz_rating, by="ID")
+
+df_275425_pz_ema_dec <- df_275425_pz_ema %>%
+  group_by(ID,daysFrom,slot) %>%
+  arrange(tm_start) %>%
+  filter(row_number()==1) %>%
+  arrange(ID,daysFrom,tm_start) %>%
+  full_join(df_275425_pz_rating, by="ID")
+```
+
+#### SES moderation of associations between P2~resid~/P300~resid~ and negative affect
+```{r}
+model_150275_ema_na_dec <- glmmTMB(na_cubert ~ ADI_NATRANK_z*AA_AR_z + daysFrom + Age_z + demo_child_sex + site + (1 | ID),
+                zi = ~ .,
+  data = df_150275_cz_ema_dec,
+  family=gaussian, REML=TRUE)
+
+model_275425_ema_na_dec <- glmmTMB(na_cubert ~ ADI_NATRANK_z*AA_AR_z + daysFrom + Age_z + demo_child_sex + site + (1 | ID),
+                                   zi = ~ .,
+  data = df_275425_pz_ema_dec,
+  family=gaussian, REML=TRUE)
+```
+
+```{r}
+p2_na_stat_dec <- c(broom.mixed::tidy(model_150275_ema_na_dec) %>% 
+                    filter(effect == "fixed", component == "cond", term == "ADI_NATRANK_z:AA_AR_z"),
+                  as.data.frame(confint(model_150275_ema_na_dec)) %>% 
+                    rownames_to_column("row_name") %>% 
+                    filter(row_name == "cond.ADI_NATRANK_z:AA_AR_z") %>% 
+                       mutate(lower = round3(`2.5 %`), upper=round3(`97.5 %`)) %>% 
+                       select(lower,upper))
+
+p300_na_stat_dec <- c(broom.mixed::tidy(model_275425_ema_na_dec) %>%
+                    filter(effect == "fixed", component == "cond", term == "ADI_NATRANK_z:AA_AR_z"),
+                  as.data.frame(confint(model_275425_ema_na_dec)) %>%
+                    rownames_to_column("row_name") %>%
+                    filter(row_name == "cond.ADI_NATRANK_z:AA_AR_z") %>%
+                       mutate(lower = round3(`2.5 %`), upper=round3(`97.5 %`)) %>%
+                       select(lower,upper))
+```
+
+When excluding those who did not endorse deception, SES continued to significantly moderate the relationship between EMA-assessed negative affect and P2~resid~ to acceptance ($\beta$=`r p2_na_stat_dec$estimate`, 95% CI=[`r paste0(p2_na_stat_dec$lower,", ", p2_na_stat_dec$upper)`], *p*=`r round3(p2_na_stat_dec$p.value)`), and the relationship between negative affect and the P300~resid~ to acceptance ($\beta$=`r p300_na_stat_dec$estimate`, 95% CI=[`r paste0(p300_na_stat_dec$lower,", ",p300_na_stat_dec$upper)`], *p*=`r round3(p300_na_stat_dec$p.value)`).
+
+```{r}
+## REWP
+######## ACC > REJ ######## 
+mean_ses <- mean(df_150275_cz_ema_dec$ADI_NATRANK_z, na.rm=TRUE)
+sd_ses <- sd(df_150275_cz_ema_dec$ADI_NATRANK_z, na.rm=TRUE)
+SES_list <- list(ADI_NATRANK_z=round(c(mean_ses + sd_ses,mean_ses - sd_ses),2)) 
+
+m_p2_acc_dec <- glmmTMB(na_cubert ~ ADI_NATRANK_z*AA_AR_z + daysFrom + Age_z + demo_child_sex + site + (1 | ID),
+        zi = ~ .,
+  data = df_150275_cz_ema_dec,
+  family=gaussian, REML=TRUE)
+
+m_p2_acc_dec_ss <- emtrends(m_p2_acc_dec, pairwise ~ADI_NATRANK_z, var="AA_AR_z",at=SES_list, adjust="none")|> test()
+
+## P300
+mean_ses <- mean(df_275425_pz_ema_dec$ADI_NATRANK_z, na.rm=TRUE)
+sd_ses <- sd(df_275425_pz_ema_dec$ADI_NATRANK_z, na.rm=TRUE)
+SES_list <- list(ADI_NATRANK_z=round(c(mean_ses + sd_ses,mean_ses - sd_ses),2)) 
+######## ACC > REJ ######## 
+m_p300_acc_dec <- glmmTMB(na_cubert ~ ADI_NATRANK_z*AA_AR_z + daysFrom + Age_z + demo_child_sex + site + (1 | ID),
+        zi = ~ .,
+  data = df_275425_pz_ema_dec,
+  family=gaussian, REML=TRUE)
+
+m_p300_acc_dec_ss <- emtrends(m_p300_acc_dec, pairwise ~ADI_NATRANK_z, var="AA_AR_z",at=SES_list, adjust="none")|> test()
+```
+
+Follow-up simple slope analyses excluding those who did not endorse deception were consistent with the main study results: no simple slopes were significant for the SES x P2~resid~ interaction (*p*$\ge$ `r round3(min(m_p2_acc_dec_ss$emtrends[,6]))`), but were significant for the SES x P300~resid~ such that lower SES was associated with a more negative relationship between P300~resid~ to acceptance and subsequent negative affect (*b*=`r round3(m_p300_acc_dec_ss$emtrends[2,2])`, *p*=`r round3(m_p300_acc_dec_ss$emtrends[2,6])`).
+<p>&nbsp;</p>
+
+#### SES associations with P2~resid~ and P300~resid~
+```{r, eval=TRUE}
+load(file=here("../data/BUDS_behavior.RData"))
+
+df_150275_cz_dec <- df_150275_cz_rating %>%
+  select(ID, SP_debriefing_deceived_f) %>%
+  full_join(df_150275_cz, by="ID") %>%
+  filter(SP_debriefing_deceived_f==1)
+
+df_275425_pz_dec <- df_275425_pz_rating %>%
+  select(ID, SP_debriefing_deceived_f) %>%
+  full_join(df_275425_pz, by="ID") %>%
+  filter(SP_debriefing_deceived_f==1)
+
+ses_lm_dec <- function(data, y) {
+  y <- enquo(y)
+
+  model_formula <- formula(paste0(quo_name(y), "~ ADI_NATRANK_z + site + Age_z + demo_child_sex + StressCT_z + StressTH_z + IDAS_depression_z + IDAS_anxiety_z"))
+  lm(model_formula, data = data)
+}
+
+p2_aaar_model <- ses_lm_dec(df_150275_cz_dec, AA_AR_z)
+p3_aaar_model <- ses_lm_dec(df_275425_pz_dec, AA_AR_z)
+```
+
+When excluding those who did not endorse being deceived, SES was still significantly, positively related to P2~resid~ and P300~resid~ to acceptance (`r lm_results(p2_aaar_model, "ADI_NATRANK_z")`; `r lm_results(p3_aaar_model, "ADI_NATRANK_z")`, respectively).
+
+### Using raw ERP waves instead of residualized difference scores
+```{r}
+p2_aa_model_raw <- ses_lm(df_150275_cz,Acc_Acc_z)
+p300_aa_model_raw <- ses_lm(df_275425_pz,Acc_Acc_z)
+
+model_150275_ema_na_raw <- glmmTMB(na_cubert ~ ADI_NATRANK_z*Acc_Acc_z + daysFrom + Age_z + demo_child_sex + site + (1 | ID),
+                zi = ~ .,
+  data = df_150275_cz_ema,
+  family=gaussian, REML=TRUE)
+
+model_275425_ema_na_raw <- glmmTMB(na_cubert ~ ADI_NATRANK_z*Acc_Acc_z + daysFrom + Age_z + demo_child_sex + site + (1 | ID),
+                                   zi = ~ .,
+  data = df_275425_pz_ema,
+  family=gaussian, REML=TRUE)
+```
+We also examined whether the effects were consistent when only using the ERP mean amplitude to high-value acceptance (*not* residualized for amplitude to high-value rejection). SES no longer significantly moderated the relationship between EMA-assessed negative affect and P2 nor P300 to acceptance over-and-above site and demographic factors (see Table S4). 
+Lower SES continued to be significantly related to a more blunted P300 (`r apa_printlm(p300_aa_model_raw)$full_result$ADI_NATRANK_z`) and P2, though at trend levels (`r apa_printlm(p2_aa_model_raw)$full_result$ADI_NATRANK_z`) over-and-above site, demographic factors (e.g., age, sex-assigned-at-birth), lifetime stressors (number of stressful life events, severity of stressful life events), and symptoms of depression and anxiety.
+
+```{r, results='asis', include=TRUE}
+model_150275_ema_na_table <- tidy(model_150275_ema_na_raw,component="cond", conf.int=TRUE) %>%
+  mutate(ci = paste0("[",sprintf("%.3f",conf.low),", ",sprintf("%.3f",conf.high),"]")) %>% # make 95% CI variable
+  select(term,estimate,ci,p.value) %>%
+  filter(row_number() <= n()-2) %>% # remove random effects
+  mutate(term=c("Intercept","SES","P2","Time",
+                "Age","Sex",
+                "Site","SES x P2"),
+         p.value = ifelse(p.value < 0.001, "<0.001", as.character(sprintf("%.3f",p.value))))
+
+model_275425_ema_na_table <- tidy(model_275425_ema_na_raw,component="cond", conf.int=TRUE) %>%
+  mutate(ci = paste0("[",sprintf("%.3f",conf.low),", ",sprintf("%.3f",conf.high),"]")) %>% # make 95% CI variable
+  select(term,estimate,ci,p.value) %>%
+  filter(row_number() <= n()-2) %>% # remove random effects
+  mutate(term=c("Intercept","SES","P2","Time",
+                "Age","Sex",
+                "Site","SES x P2"),
+         p.value = ifelse(p.value < 0.001, "<0.001", as.character(sprintf("%.3f",p.value))))
+
+apa_table(list(`P2`=model_150275_ema_na_table,
+               `P300`=model_275425_ema_na_table),
+          col.names=c("Predictor", "$\\beta$","95\\% CI","\\textit{p} value"),
+          digits=3, escape=FALSE,
+          caption="Fixed effects from MLM models of raw ERP amplitude to acceptance predicting EMA reported negative affect, including stressful life events and depression and anxiety symptoms as covariates.")
+```
+
+### Using canonical time windows
+```{r}
+segments_df <- read.csv(here::here("../data/eeg_processing/SegmentCount/summary_erp_bin_RewP.csv")) %>%
+  rename_with(~ paste0(., "_seg")) %>%
+  mutate(ID = subject_seg) %>%
+  select(-subjCount_seg, -subject_seg)
+
+too_few_trials <- function(data, acceptance_trials, rejection_trials) {
+  x <- full_join(segments_df,data,by="ID") %>%
+    filter(Acc_Acc_seg < acceptance_trials | Acc_Rej_seg < rejection_trials)
+  length(x$ID)
+}
+
+p2_aaar_model_tw <- ses_lm_dec(df_250350_cz, AA_AR_z)
+p3_aaar_model_tw <- ses_lm_dec(df_330430_pz, AA_AR_z)
+lpp_aaar_model_tw <- ses_lm_dec(df_4001000_pz, AA_AR_z)
+```
+
+To supplement primary analyses, we also examined whether using canonical time windows to measurethe P300 (330-430ms at Pz) [e.g., @weinbergNeuralResponsesSocial2021; @funkhouserSocialFeedbackValence2020; @rappaportBehavioralPsychiatricCorrelates2024a, @peggTimeCourseReactivity2022]. Additionally, we assessed whether the late positive potential--an ERP component thought to reflect sustained attention and elaborative processing of salient stimuli [@weinbergLatePositivePotential2011]--would show additional or different effects from the P2 and P300. This component was measured from 400-1000ms at Pz. To measure the P300 n=`r sum(complete.cases(df_330430_pz$Acc_All),na.rm=T)`, and to measure the LPP n=`r sum(complete.cases(df_4001000_pz$Acc_All),na.rm=T)`.
+
+#### SES moderation of associations between P2~resid~/P300~resid~ and negative affect
+```{r}
+model_250350_ema_na <- glmmTMB(na_cubert ~ ADI_NATRANK_z*AA_AR_z + daysFrom + Age_z + demo_child_sex + site + (1 | ID),
+                zi = ~ .,
+  data = df_250350_cz_ema,
+  family=gaussian, REML=TRUE)
+
+model_330430_ema_na <- glmmTMB(na_cubert ~ ADI_NATRANK_z*AA_AR_z + daysFrom + Age_z + demo_child_sex + site + (1 | ID),
+                                   zi = ~ .,
+  data = df_330430_pz_ema,
+  family=gaussian, REML=TRUE)
+
+model_4001000_ema_na <- glmmTMB(na_cubert ~ ADI_NATRANK_z*AA_AR_z + daysFrom + Age_z + demo_child_sex + site + (1 | ID),
+                                   zi = ~ .,
+  data = df_4001000_pz_ema,
+  family=gaussian, REML=TRUE)
+```
+
+```{r}
+p2_na_stat_tw <- c(broom.mixed::tidy(model_250350_ema_na) %>% 
+                    filter(effect == "fixed", component == "cond", term == "ADI_NATRANK_z:AA_AR_z"),
+                  as.data.frame(confint(model_250350_ema_na)) %>% 
+                    rownames_to_column("row_name") %>% 
+                    filter(row_name == "cond.ADI_NATRANK_z:AA_AR_z") %>% 
+                       mutate(lower = round3(`2.5 %`), upper=round3(`97.5 %`)) %>% 
+                       select(lower,upper))
+
+p300_na_stat_tw <- c(broom.mixed::tidy(model_330430_ema_na) %>%
+                    filter(effect == "fixed", component == "cond", term == "ADI_NATRANK_z:AA_AR_z"),
+                  as.data.frame(confint(model_330430_ema_na)) %>%
+                    rownames_to_column("row_name") %>%
+                    filter(row_name == "cond.ADI_NATRANK_z:AA_AR_z") %>%
+                       mutate(lower = round3(`2.5 %`), upper=round3(`97.5 %`)) %>%
+                       select(lower,upper))
+
+lpp_na_stat_tw <- c(broom.mixed::tidy(model_4001000_ema_na) %>%
+                    filter(effect == "fixed", component == "cond", term == "ADI_NATRANK_z:AA_AR_z"),
+                  as.data.frame(confint(model_4001000_ema_na)) %>%
+                    rownames_to_column("row_name") %>%
+                    filter(row_name == "cond.ADI_NATRANK_z:AA_AR_z") %>%
+                       mutate(lower = round3(`2.5 %`), upper=round3(`97.5 %`)) %>%
+                       select(lower,upper))
+```
+
+```{r}
+## REWP
+mean_ses <- mean(df_250350_cz_ema$ADI_NATRANK_z, na.rm=TRUE)
+sd_ses <- sd(df_250350_cz_ema$ADI_NATRANK_z, na.rm=TRUE)
+SES_list <- list(ADI_NATRANK_z=round(c(mean_ses + sd_ses,mean_ses - sd_ses),2)) 
+
+m_p2_acc_tw <- glmmTMB(na_cubert ~ ADI_NATRANK_z*AA_AR_z + daysFrom + Age_z + demo_child_sex + site + (1 | ID),
+        zi = ~ .,
+  data = df_250350_cz_ema,
+  family=gaussian, REML=TRUE)
+
+m_p2_acc_tw_ss <- emtrends(m_p2_acc_tw, pairwise ~ADI_NATRANK_z, var="AA_AR_z",at=SES_list, adjust="none")|> test()
+
+## P300
+mean_ses <- mean(df_330430_pz_ema$ADI_NATRANK_z, na.rm=TRUE)
+sd_ses <- sd(df_330430_pz_ema$ADI_NATRANK_z, na.rm=TRUE)
+SES_list <- list(ADI_NATRANK_z=round(c(mean_ses + sd_ses,mean_ses - sd_ses),2)) 
+
+m_p300_acc_tw <- glmmTMB(na_cubert ~ ADI_NATRANK_z*AA_AR_z + daysFrom + Age_z + demo_child_sex + site + (1 | ID),
+        zi = ~ .,
+  data = df_330430_pz_ema,
+  family=gaussian, REML=TRUE)
+
+m_p300_acc_tw_ss <- emtrends(m_p300_acc_tw, pairwise ~ADI_NATRANK_z, var="AA_AR_z",at=SES_list, adjust="none")|> test()
+
+## LPP
+m_lpp_acc_tw <- glmmTMB(na_cubert ~ ADI_NATRANK_z*AA_AR_z + daysFrom + Age_z + demo_child_sex + site + (1 | ID),
+        zi = ~ .,
+  data = df_4001000_pz_ema,
+  family=gaussian, REML=TRUE)
+
+m_lpp_acc_tw_ss <- emtrends(m_lpp_acc_tw, pairwise ~ADI_NATRANK_z, var="AA_AR_z",at=SES_list, adjust="none")|> test()
+```
+
+Using canonical time windows, SES continued to significantly moderate the relationship between P300~resid~ to acceptance and EMA-assessed negative affect ($\beta$=`r p300_na_stat_tw$estimate`, 95% CI=[`r paste0(p300_na_stat_tw$lower,", ", p300_na_stat_tw$upper)`], *p*=`r round3(p300_na_stat_tw$p.value)`). Moreover, similar to the P300~resid~ effects, SES also significantly moderated the relationship between LPP~resid~ to acceptance and EMA-assessed negative affect ($\beta$=`r round3(lpp_na_stat_tw$estimate)`, 95% CI=[`r paste0(lpp_na_stat_tw$lower,", ", lpp_na_stat_tw$upper)`], *p*=`r round3(lpp_na_stat_tw$p.value)`).
+
+Follow-up simple slope analyses were significant for the SES x P300~resid~ such that lower SES individuals exhibited a more negative relationship between P300~resid~ to acceptance and subsequent negative affect (*b*=`r round3(m_p300_acc_tw_ss$emtrends[2,2])`, *p*=`r round3(m_p300_acc_tw_ss$emtrends[2,6])`). Similar to the P300~resid~ effects, simple slopes analyses of the SES x LPP~resid~ interaction suggested that lower SES was associated with a negative relationship between LPP~resid~ to acceptance and subsequent negative affect (*b*=`r round3(m_lpp_acc_tw_ss$emtrends[2,2])`, *p*=`r round3(m_lpp_acc_tw_ss$emtrends[2,6])`), whereas higher SES was associated with a positive, albeit non-significant, relationship between LPP~resid~ to acceptance and subsequent negative affect (*b*=`r round3(m_lpp_acc_tw_ss$emtrends[1,2])`, *p*=`r round3(m_lpp_acc_tw_ss$emtrends[1,6])`).
+
+#### SES associations with P300~resid~ and LPP~resid~
+There was a trend for SES positively relating to P300~resid~ to acceptance (`r lm_results(p2_aaar_model_tw, "ADI_NATRANK_z")`; `r lm_results(p3_aaar_model_tw, "ADI_NATRANK_z")`, respectively). SES was not significantly related to LPP~resid~ (`r lm_results(lpp_aaar_model_tw, "ADI_NATRANK_z")`).
+
+## Effects of race and Hispanic ethnicity
+```{r}
+apa_printlm <- function(model) {
+  glue_apa_results(broom::tidy(model, conf.int = TRUE)
+    , est_glue = "$\\beta$=<<estimate>>, 95% CI [<<conf.low>>,<<conf.high>>]"
+    , stat_glue = "*p*<<add_equals2(p.value)>>"
+    , term_names = sanitize_terms(make.names(names(coef(model))))
+)
+}
+
+# Race
+df_50150_fz_race <- df_50150_fz %>%
+  mutate(race = as.factor(case_match(demo_child_race, "White" ~ "White",
+                                             "Black or African American" ~ "Black or African American",
+                                             "Asian" ~ "Asian",
+                                             "More than one race" ~ "More than one race",
+                                             "American Indian/Alaska Native" ~ NA,
+                                             "Native Hawaiian or Other Pacific Islander" ~ NA,
+                                             "Unknown or not reported" ~ NA)),
+          race = fct_relevel(race, "White"))
+df_150275_cz_race <- df_150275_cz %>%
+  mutate(race = as.factor(case_match(demo_child_race, "White" ~ "White",
+                                             "Black or African American" ~ "Black or African American",
+                                             "Asian" ~ "Asian",
+                                             "More than one race" ~ "More than one race",
+                                             "American Indian/Alaska Native" ~ NA,
+                                             "Native Hawaiian or Other Pacific Islander" ~ NA,
+                                             "Unknown or not reported" ~ NA)),
+          race = fct_relevel(race, "White"))
+df_275425_pz_race <- df_275425_pz %>%
+  mutate(race = as.factor(case_match(demo_child_race, "White" ~ "White",
+                                             "Black or African American" ~ "Black or African American",
+                                             "Asian" ~ "Asian",
+                                             "More than one race" ~ "More than one race",
+                                             "American Indian/Alaska Native" ~ NA,
+                                             "Native Hawaiian or Other Pacific Islander" ~ NA,
+                                             "Unknown or not reported" ~ NA)), 
+          race = fct_relevel(race, "White"))
+df_150275_cz_ema_race <- df_150275_cz_ema %>%
+  mutate(race = as.factor(case_match(demo_child_race, "White" ~ "White",
+                                             "Black or African American" ~ "Black or African American",
+                                             "Asian" ~ "Asian",
+                                             "More than one race" ~ "More than one race",
+                                             "American Indian/Alaska Native" ~ NA,
+                                             "Native Hawaiian or Other Pacific Islander" ~ NA,
+                                             "Unknown or not reported" ~ NA)),
+          race = fct_relevel(race, "White"))
+df_275425_pz_ema_race <- df_275425_pz_ema %>%
+  mutate(race = as.factor(case_match(demo_child_race, "White" ~ "White",
+                                             "Black or African American" ~ "Black or African American",
+                                             "Asian" ~ "Asian",
+                                             "More than one race" ~ "More than one race",
+                                             "American Indian/Alaska Native" ~ NA,
+                                             "Native Hawaiian or Other Pacific Islander" ~ NA,
+                                             "Unknown or not reported" ~ NA)),
+          race = fct_relevel(race, "White"))
+
+p2_aaar_model_race <- lm(AA_AR_z ~ race + site + Age_z + demo_child_sex, df_150275_cz_race)
+p2_aaar_model_race_posthoc <- as.data.frame(pairs(emmeans(p2_aaar_model_race, ~ race)))
+p300_aaar_model_race <- lm(AA_AR_z ~ race + site + Age_z + demo_child_sex, df_275425_pz_race)
+p300_aaar_model_race_posthoc <- as.data.frame(pairs(emmeans(p300_aaar_model_race, ~ race)))
+
+model_150275_ema_na_race <- glmmTMB(na_cubert ~ race*AA_AR_z + daysFrom + Age_z + demo_child_sex + site + (1 | ID),
+                zi = ~ .,
+  data = df_150275_cz_ema_race,
+  family=gaussian, REML=TRUE)
+
+model_275425_ema_na_race <- glmmTMB(na_cubert ~ race*AA_AR_z + daysFrom + Age_z + demo_child_sex + site + (1 | ID),
+                                   zi = ~ .,
+  data = df_275425_pz_ema_race,
+  family=gaussian, REML=TRUE)
+
+p2_na_stat_race <- c(tidy(model_150275_ema_na_race) %>% 
+                    filter(effect == "fixed", component == "cond", (term == "raceBlack or African American:AA_AR_z" | term == "raceAsian:AA_AR_z" | term == "raceMore than one race:AA_AR_z")), 
+                  as.data.frame(confint(model_150275_ema_na_race)) %>% 
+                    rownames_to_column("row_name") %>% 
+                    filter(row_name == "cond.raceBlack or African American:AA_AR_z" | 
+                           row_name == "cond.raceAsian:AA_AR_z" | 
+                           row_name == "cond.raceMore than one race:AA_AR_z") %>% 
+                       mutate(lower = round3(`2.5 %`), upper=round3(`97.5 %`)) %>% 
+                       select(lower,upper))
+
+p300_na_stat_race <- c(tidy(model_275425_ema_na_race) %>%
+                    filter(effect == "fixed", component == "cond", (term == "raceBlack or African American:AA_AR_z" | term == "raceAsian:AA_AR_z" | term == "raceMore than one race:AA_AR_z")), 
+                  as.data.frame(confint(model_275425_ema_na_race)) %>% 
+                    rownames_to_column("row_name") %>% 
+                    filter(row_name == "cond.raceBlack or African American:AA_AR_z" | 
+                           row_name == "cond.raceAsian:AA_AR_z" | 
+                           row_name == "cond.raceMore than one race:AA_AR_z") %>% 
+                       mutate(lower = round3(`2.5 %`), upper=round3(`97.5 %`)) %>% 
+                       select(lower,upper))
+
+# Hispanic
+p2_aaar_model_hisp <- lm(AA_AR_z ~ as.factor(demo_child_hispanic) + site + Age_z + demo_child_sex, df_150275_cz)
+p300_aaar_model_hisp <- lm(AA_AR_z ~ as.factor(demo_child_hispanic) + site + Age_z + demo_child_sex, df_275425_pz)
+
+df_150275_cz_ema <- df_150275_cz_ema %>%
+  mutate(demo_child_hispanic=as.factor(demo_child_hispanic))
+model_150275_ema_na_hisp <- glmmTMB(na_cubert ~ demo_child_hispanic*AA_AR_z + daysFrom + Age_z + demo_child_sex + site + (1 | ID),
+                zi = ~ .,
+  data = df_150275_cz_ema,
+  family=gaussian, REML=TRUE)
+
+df_275425_pz_ema <- df_275425_pz_ema %>%
+  mutate(demo_child_hispanic=as.factor(demo_child_hispanic))
+model_275425_ema_na_hisp <- glmmTMB(na_cubert ~ demo_child_hispanic*AA_AR_z + daysFrom + Age_z + demo_child_sex + site + (1 | ID),
+                                   zi = ~ .,
+  data = df_275425_pz_ema,
+  family=gaussian, REML=TRUE)
+
+p2_na_stat_hisp <- c(tidy(model_150275_ema_na_hisp) %>% 
+                    filter(effect == "fixed", component == "cond", term == "demo_child_hispanicNo:AA_AR_z"),
+                  as.data.frame(confint(model_150275_ema_na_hisp)) %>% 
+                    rownames_to_column("row_name") %>% 
+                    filter(row_name == "cond.demo_child_hispanicNo:AA_AR_z") %>% 
+                       mutate(lower = round3(`2.5 %`), upper=round3(`97.5 %`)) %>% 
+                       select(lower,upper))
+
+p300_na_stat_hisp <- c(tidy(model_275425_ema_na_hisp) %>%
+                    filter(effect == "fixed", component == "cond", term == "demo_child_hispanicNo:AA_AR_z"),
+                  as.data.frame(confint(model_275425_ema_na_hisp)) %>%
+                    rownames_to_column("row_name") %>%
+                    filter(row_name == "cond.demo_child_hispanicNo:AA_AR_z") %>%
+                       mutate(lower = round3(`2.5 %`), upper=round3(`97.5 %`)) %>%
+                       select(lower,upper))
+
+library(ggeffects)
+# ggpredict(model_275425_ema_na_hisp, terms = c("AA_AR_z","demo_child_hispanic"))%>% 
+  # plot()
+
+library(emmeans)
+m_p300_acc_hisp_ss <- emtrends(model_275425_ema_na_hisp, pairwise ~demo_child_hispanic, var="AA_AR_z", adjust="none")|> test()
+
+ses_race <- lm(ADI_NATRANK_z ~ race + site + Age_z + demo_child_sex, df_50150_fz_race)
+emm_race <- emmeans(ses_race, ~ race)
+race_posthoc <- as.data.frame(pairs(emm_race))
+
+ses_hisp <- lm(ADI_NATRANK_z ~ as.factor(demo_child_hispanic) + site + Age_z + demo_child_sex, df_50150_fz_race)
+```
+
+Neighborhood SES was significantly lower in Black/African American participants than White (`r apa_print(race_posthoc)$statistic$White_Black_or_African_American`), Asian (`r apa_print(race_posthoc)$statistic$Asian_Black_or_African_American`), and trending lower in Black/African American participants than multiracial participants (`r apa_print(race_posthoc)$statistic$Black_or_African_American_More_than_one_race`). Neighborhood SES was also significantly lower in Hispanic than non-Hispanic participants (`r apa_printlm(ses_hisp)$full_result$as_factor_demo_child_hispanic_Yes`).
+
+However, race (non-White compared to White) did not significantly interact with the P2~resid~ nor P300~resid~ to predict negative affect (*p's*> `r round(min(c(p2_na_stat_race$p.value,p300_na_stat_race$p.value)),2)`. Hispanic ethnicity did not interact with the P2~resid~ to predict negative affect (*p*= `r round(p2_na_stat_hisp$p.value,2)`), but *did* significantly interact with P300~resid~ to predict negative affect ($\beta$=`r round(p300_na_stat_hisp$estimate,3)`, 95% CI=[`r p300_na_stat_hisp$lower`, `r p300_na_stat_hisp$upper`], *p*=`r round(p300_na_stat_hisp$p.value,3)`), such that for Hispanic participants, larger P300~resid~ to acceptance was related to less negative affect.
+
+Furthermore, neither P2~resid~ nor P300~resid~ significantly differed between White, Black or African American, Asian, or multiracial participants (P2~resid~ group differences: *p* > `r round(min(p2_aaar_model_race_posthoc$p.value,2),2)`, P300~resid~: *p* > `r round(min(p300_aaar_model_race_posthoc$p.value),2)`), nor between Hispanic and non-Hispanic participants (P2~resid~=`r apa_printlm(p2_aaar_model_hisp)$full_result$as_factor_demo_child_hispanic_Yes`, P300~resid~=`r apa_printlm(p300_aaar_model_hisp)$full_result$as_factor_demo_child_hispanic_Yes`).
+
+Furthermore, 
+
+# References
+
+::: {#refs custom-style="Bibliography"}
+:::
