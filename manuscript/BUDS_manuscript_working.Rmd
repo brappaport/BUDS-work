@@ -1,6 +1,6 @@
 ---
-title     : "Socioeconomic status and adolescent brain responses to peer feedback: Testing impact on negative affect assessed outside of the lab"
-shorttitle    : "SES & brain responses to peer feedback"
+title     : "Neighborhood socioeconomic status and adolescent brain responses to peer feedback: Testing relationships with negative and positive affect assessed outside of the lab"
+shorttitle    : "Neighborhood SES & brain response to peer feedback"
 
 author: 
   - name    : "Brent I. Rappaport"
@@ -53,7 +53,7 @@ author:
     affiliation : "2"
     role:
       - "Project administration"
-  - name          : "Randy Auerbach"
+  - name          : "Randy P. Auerbach"
     affiliation   : "2"
     role:
       - "Conceptualization"
@@ -64,7 +64,7 @@ author:
       - "Supervision"
       - "Writing - review & editing"
   - name          : "Stewart A. Shankman"
-    affiliation   : "1"
+    affiliation   : "1,3"
     role:
       - "Conceptualization"
       - "Funding acquisition"
@@ -79,11 +79,13 @@ affiliation:
     institution : "Stephen M. Stahl Center for Psychiatric Neuroscience, Department of Psychiatry and Behavioral Sciences, Feinberg School of Medicine, Northwestern University"
   - id    : "2"
     institution : "Department of Psychiatry, Columbia University"
+  - id    : "3"
+    institution : "Department of Psychology, Northwestern University"
 
 abstract: |
-  *Background:* Lower socioeconomic status (SES) is a potent risk factor for psychopathology in youth. Because lower SES youth experience greater prejudice, discrimination, and stigma (which collectively, reflect a lack of acceptance from others), one neural mechanism that may link SES to psychopathology risk is aberrant brain responding to accepting feedback. This study tests whether SES (operationalized as neighborhood area deprivation) is: 1) related to brain responses to peer feedback, and 2) moderates the relationship between brain responses to peer feedback and affect outside of the lab, measured through experience momentary assessment (EMA). *Methods:* Adolescents (N=172; ages 13-18 were administered an event-related potential (ERP) task during which they received accepting or rejecting feedback from peers to probe their neural response to acceptance (relative to rejection) via the reward positivity (RewP) and P300 ERP components. Participants additionally completed a week of EMA reporting on their positive and negative affect. *Results:* Lower SES was related to blunted responses to acceptance (in the RewP and P300, relative to rejection), independent of depression and anxiety symptoms. Interestingly, lower SES moderated relationships between brain responses (RewP and P300) to peer acceptance and negative affect, with adolescents with lower SES exhibiting a more negative relationship between EMA reported negative affect and brain response to acceptance than adolescents with higher SES. *Conclusions:* SES may be linked to psychopathology via blunted response to acceptance. These findings suggest that prevention and intervention efforts targeting bias to social feedback may reduce risk for psychopathology particularly in low SES youth.
+  Lower socioeconomic status (SES) is a risk factor for psychopathology. Youth living in low SES neighborhoods experience a myriad of stressors, particularly social stressors (e.g., discrimination), which may be particularly stressful for adolescents sensitive to peer feedback (i.e., blunted sensitivity to acceptance from peers). This study thus aimed to test whether neighborhood SES moderates the relationship between brain responses to peer feedback and affect outside of the lab, measured through ecological momentary assessment (EMA). To measure neural response to acceptance (relative to rejection), 13-18-year-old adolescents (N=172) completed an event-related potential (ERP) task during which they received accepting or rejecting feedback from peers. They also rated their positive and negative affect via EMA for a week. Neighborhood SES moderated the relationship between brain responses to peer acceptance and negative affect. Specifically, for adolescents living in low SES neighborhoods, blunted brain response to acceptance was related to elevated negative affect. Prevention and intervention efforts (e.g., neighborhood/community interventions) may benefit from focusing on increasing hedonic responses to social feedback.
   
-keywords    : "social feedback, socioeconomic status, area deprivation, negative affect, event-related potential, ecological momentary assessment"
+keywords    : "socioeconomic status, area deprivation, negative affect, event-related potential, ecological momentary assessment"
 
 bibliography  : "BUDS.bib"
 floatsintext  : yes
@@ -94,9 +96,8 @@ figurelist    : no
 tablelist     : no
 footnotelist  : no
 classoption   : "man, donotrepeattitle"
-csl     : 'biological-psychiatry.csl'
-# csl     : 'apa7.csl'
-documentclass   : "apa7"
+csl           : 'apa7.csl'
+documentclass : "apa7"
 output        : papaja::apa6_word
   
 editor_options: 
@@ -117,9 +118,11 @@ header-includes:
   - \usepackage{helvet}
   - \renewcommand{\rmdefault}{phv} % Use Helvetica for serif
   - \renewcommand{\sfdefault}{phv} % Use Helvetica for sans-serif
+  
+  - \pagenumbering{arabic}
 ---
 
-```{r analysis-preferences}
+```{r analysis-preferences, results='hide'}
 knitr::opts_chunk$set(set.seed(312), warning=FALSE, message=FALSE, include=FALSE, results='hide')
   options(width=80, Ncpus = 6, mc.cores=6, max.print=1000000, scipen = 999) #Set width, multiple cores, and not to use scientific notation
   rm(list=ls())   #Remove everything from environment
@@ -162,6 +165,7 @@ knitr::opts_chunk$set(set.seed(312), warning=FALSE, message=FALSE, include=FALSE
   library(papaja)
   library(workflowr)  #helps with workflow
   library(dplyr)
+  library(english)
 
 here <- here::here
 here::i_am("BUDS_manuscript_working.Rmd")
@@ -176,10 +180,11 @@ r_refs("BUDS.bib")
 load(file=here::here("../data/BUDS_do02.RData")) # ERP and self-report data
 load(file=here("../data/BUDS_behavior.RData")) # ERP behavioral data
 load(file=here("../data/BUDS_do03_gaplots.RData")) # Grand average data
-spearman_brown <- read.csv(file=here("../tables/spearman_brown.csv")) # Internal consistency table
+spearman_brown_raw <- read.csv(file=here("../tables/spearman_brown.csv")) # Internal consistency table
 ```
 
 ```{r Functions}
+
 round3 <- function(var) {
   sprintf("%.3f",var)
 }
@@ -190,7 +195,7 @@ add_equals2 <- function(p_value) {
     if (p < 0.001) {
       return("< 0.001")
     } else {
-      return(paste0("=", format(p_value, digits = 2, nsmall =2)))
+      return(paste0("=", sprintf("%.2f", round(p_value, digits = 2))))
     }
   }
 }
@@ -198,6 +203,14 @@ add_equals2 <- function(p_value) {
 apa_printlm <- function(model) {
   glue_apa_results(broom::tidy(model, conf.int = TRUE)
     , est_glue = "$\\beta$=<<estimate>>, 95% CI [<<conf.low>>,<<conf.high>>]"
+    , stat_glue = "*p*<<add_equals2(p.value)>>"
+    , term_names = sanitize_terms(make.names(names(coef(model))))
+)
+}
+
+apa_printt <- function(model) {
+  glue_apa_results(broom::tidy(model, conf.int = TRUE)
+    , est_glue = "*t*(<<parameter>>)=<<statistic>>, 95% CI [<<conf.low>>,<<conf.high>>]"
     , stat_glue = "*p*<<add_equals2(p.value)>>"
     , term_names = sanitize_terms(make.names(names(coef(model))))
 )
@@ -298,31 +311,41 @@ make_long_format <- function(data, site_variable) {
 }
 ```
 
-Low socioeconomic status (SES) in adolescence is a known correlate [@mclaughlinSocioeconomicStatusAdolescent2012; @peverillSocioeconomicStatusChild2021] and longitudinal predictor of psychopathology and general health problems into adulthood [@ferraroChildhoodDisadvantageHealth2016; @santiagoSocioeconomicStatusNeighborhood2011]. Yet, not all adolescents who experience low SES will develop mental illness. Thus, it is imperative to identify factors which could help explain why some low SES youth develop mental illness, while others do not. This study examines whether one potential factor—neural processing of social feedback from peers—interacts with SES to influence an individual’s affect.
+Low socioeconomic status (SES; a measure including income, education, social class) reflects an individual’s quality-of-life and opportunities, and is a known correlate [@mclaughlinSocioeconomicStatusAdolescent2012; @peverillSocioeconomicStatusChild2021] as well as a longitudinal predictor of psychopathology in adolescence and general health problems into adulthood  [@ferraroChildhoodDisadvantageHealth2016; @santiagoSocioeconomicStatusNeighborhood2011]. Likewise, growing up in a disadvantaged neighborhood (i.e., areas with high crime rates, elevated poverty rates, few employment opportunities) is also a prospective risk factor for psychopathology, including depression [@elovainioContributionNeighborhoodSocioeconomic2020]. **In fact, one's neighborhood environment predicts unique variance in psychopathology above-and-beyond individual-level SES [@barchIntroductionSpecialIssue2022; @galeaUrbanNeighborhoodPoverty2007; @xueNeighborhoodResidenceMental2005a; @gonzalezLowerNeighborhoodQuality2016].** Yet not all adolescents who grow up in a low SES environment will develop mental illness. Thus, it is imperative to identify factors which could impact why some youth living in low SES neighborhoods develop mental illness, while others do not. Recent studies have suggested individual differences in affective processing may moderate the relationship between the SES environment and psychopathology. For example, SES interacted with blunted neural responses to rewards to predict depression course [@robertsInterplayRewardResponsiveness2025] and attention problems[@mullinsNeighborhoodDeprivationShapes2020]. The primary goal of the present study is to determine whether another affective processing factor---neural processing of *social* feedback from peers---moderates the relationship between SES and an individual’s affect.
 
-Fulfilling peer relationships in adolescence are a robust predictor of long term mental health and functioning [@landstedtHowWellParental2015; @adedejiPeerRelationshipsDepressive2022]. However, compared to higher SES youth, lower SES youth experience greater discrimination and stigma from others [@cozzarelliAttitudesPoorAttributions2001; @mouraStigmatizationPovertyBasis2019], which can lead to difficulty being trusting and intimate with others [@rokachChapter11Implications2023; @nesdalePeerRejectionChildhood2013]. As such, low SES adolescents may develop a bias to feedback from others [@simonsRelationalSchemasHostile2012; @simonsLearningBeBad2011], including anhedonic responses to positive feedback (i.e., acceptance). Over time, these biases can lead to social withdrawal and mental health problems [@ikeSocialWithdrawalInitially2020].
+Having fulfilling peer relationships during adolescence robustly predicts long-term mental health and functioning  [@adedejiPeerRelationshipsDepressive2022; @landstedtHowWellParental2015]. However, youth living in low SES neighborhoods are exposed to a myriad of stressful social factors, **such as discrimination and stigma from others [@cozzarelliAttitudesPoorAttributions2001; @mouraStigmatizationPovertyBasis2019]—experiences which may be particularly stressful for adolescents sensitive to peer feedback. At the same time, studies have suggested that aspects of the neighborhood community, such as social cohesion, fragmentation, or collective efficacy can buffer against social stressors [@choiNeighborhoodDisadvantageChildhood2021]. Unfortunately, adolescents who are insensitive to signals that they are accepted by their peers may not benefit from these potential buffers to stressors in their environment. That is, individuals from low SES neighborhoods who are also insensitive to positive peer feedback may be particularly at risk for poor mental health outcomes.**
 
-One way to objectively measure anhedonic responses to acceptance is with event-related potentials (ERPs)—fluctuations in electroencephalography (EEG) signals that are time-locked to the presentation of events such as accepting relative to rejecting feedback. Unlike other neural measures (e.g., fMRI), ERPs have high temporal resolution (on the order of milliseconds) making them ideal for disambiguating neuropsychological responses to peer feedback. For example, the reward positivity [RewP, @proudfitRewardPositivityBasic2015] is an ERP that occurs around 250ms post feedback and likely reflects neural activity to the rewarding aspects of accepting, relative to rejecting, feedback [@funkhouserSocialFeedbackValence2020; @ethridgeNeuralResponsesSocial2017]. A second ERP is the P300, which occurs slightly later (around 300-400ms post feedback) and indexes the salience of acceptance feedback [i.e., the degree to which participants find peer acceptance salient or important, @funkhouserSocialFeedbackValence2020; @peggTimeCourseReactivity2022]. The RewP and P300 can therefore be used to index individual differences in separate brain responses to social feedback [@brownNovelRewardsOcclude2020].
+Although individual differences in sensitivity to peer feedback can be measured via self-report, a more sensitive and objective measure is brain responses to feedback, more specifically, event-related potentials (ERPs). ERPs are fluctuations in electroencephalography (EEG) signals that are time-locked to the presentation of events such as accepting relative to rejecting feedback. Unlike other neural measures (e.g., fMRI), ERPs have high temporal resolution (on the order of milliseconds) making them ideal for differentiating neuropsychological responses to peer feedback. For example, **the P2 is an ERP that occurs around 180ms post feedback and is thought to reflect neural activity to post-perceptual selective attention [@hajcakERPsStudyEmotion2012; @luckElectrophysiologicalCorrelatesFeature1994], and is sensitive to affective evaluations [@hajcakERPsStudyEmotion2012; @begleiterVisualEvokedPotentials1979].** A second ERP is the P3, which occurs slightly later (around 300-400ms post feedback) and indexes the salience of acceptance feedback, that is, the degree to which participants find peer acceptance salient or important [@funkhouserSocialFeedbackValence2020; @peggTimeCourseReactivity2022]. The P2 and P3 can therefore be used to index individual differences in separate brain responses to social feedback [@brownNovelRewardsOcclude2020].
 
-Prior studies have established relationships between SES and psychopathology as well as brain responses to peer feedback and psychopathology in adolescents [@mclaughlinSocioeconomicStatusAdolescent2012; @peverillSocioeconomicStatusChild2021; @ferraroChildhoodDisadvantageHealth2016; @santiagoSocioeconomicStatusNeighborhood2011]. However, only one study tested whether SES was related to brain responses to peer feedback, with findings showing that lower SES (i.e., income relative to family size) was related to blunted brain responses to peer acceptance in late adolescents/young adults [17—18-year-olds, @rappaportBehavioralPsychiatricCorrelates2024a]. The current study expands upon this one study two ways. First, we use an objective, comprehensive measure of SES [area deprivation index [ADI], @kindMakingNeighborhooddisadvantageMetrics2018; @kindNeighborhoodSocioeconomicDisadvantage2014; @knightonIntroductionAreaDeprivation2016] derived from census data, and focus more centrally on adolescents (age 13—18) to further test whether adolescents with low SES exhibit more blunted brain responses (i.e., RewP and P300) to peer acceptance than high SES adolescents. Second, we examined whether low SES interacts with neural biases to peer feedback at predicting elevated negative affect outside of the lab, to test the hypotheses that those with both low SES and blunted neural response to acceptance would be particularly likely to report elevated negative affect measured outside of the lab.
+**Studies of mental health in youth often use retrospective self-reported depression symptoms as a primary outcome [e.g., @kimAssociationsParentalSES2018; @quonSubjectiveSocioeconomicStatus2014]. An alternative approach is to use ecological momentary assessment (EMA) to probe in-the-moment experiences of affect. When averaged across time, EMA of affect is (a) more reliable, (b) more ecologically valid, and (c) less susceptible to retrospective bias [@scollonExperienceSamplingPromises2003] than self-reported symptoms. Therefore, the primary goal of the study is to test whether neural processing of social feedback from peers moderates the relationship between neighborhood SES and an individual’s EMA-assessed positive and negative rated over one week.**
+
+**A secondary goal of this study is to test whether neighborhoods themselves may be related to individual differences in brain responses to peer feedback. Numerous studies have examined associations between SES and monetary and social reward/threat  [@deckerStriatalBehavioralResponses2024; @gonzalezLowerNeighborhoodQuality2016; @yapleFunctionalStructuralBrain2020; @whiteLowSocioeconomicStatus2022; @jorgensenNeighborhoodDisadvantageRace2023] and have yielded mixed results. However, the only study examining neural response to social feedback more specifically showed that SES relates to blunted responses to positive social feedback [@rappaportBehavioralPsychiatricCorrelates2024]. The present study sought to replicate this effect.**
+
+In sum, the current study tests whether brain responses to peer feedback moderate associations between neighborhood disadvantage and outside-the-lab positive and negative affect. **Specifically, we hypothesize that those with both low neighborhood SES and blunted neural response to acceptance would be particularly likely to report elevated negative affect and blunted positive affect outside of the lab.** Additional analyses will also examine whether neighborhood SES is associated with brain responses to peer feedback. **We hypothesize that, as in @rappaportBehavioralPsychiatricCorrelates2024, low neighborhood SES would be associated with more blunted neural response to acceptance.**
+
+**Finally, a large body of research shows that stressful life events increase risk for depression  [@kendlerCausalRelationshipStressful1999]. We aimed to determine the extent to which neighborhood SES contributes unique information above-and-beyond stressful life events. Therefore, follow-up analyses covary for general stressful life events.** Similarly, depression is related to blunted positive and heightened negative affect [@shankmanRelationDepressionAnxiety2003; @naragon-gaineyAffectiveModelsDepression2019]. Therefore, we also aimed to determine the extent to which interactions between neighborhood SES and brain responses to feedback predict unique variance in daily affect, above-and-beyond that predicted by an adolescent’s depression and anxiety severity.
 
 # Methods and Materials
 
 ## Participants
 
-Participants (N=172) were from a larger, ongoing project examining social processing deficits in adolescent depression. Adolescents, ages 13-18-years-old, were recruited from the community and mental health clinics in New York, NY and Chicago, IL. All study procedures were conducted in accordance with the Declaration of Helsinki and approved by the New York State Psychiatric Institute and Northwestern University Institutional Review Boards. Table 1 summarizes the participant demographic and clinical characteristics. Informed assent and consent were obtained from the adolescent and parent, respectively, and adolescents 18 years-old provided consent. General inclusion criteria included: (a) Tanner Pubertal Stage ≥ 3 (1), (b) parental and child fluency in English, (c) Wechsler Abbreviated Scale of Intelligence-II (WASI-II) \> 85 (2), (d) ownership of a personal smartphone (android or iOS), and (e) right-handedness. General exclusion criteria included: (a) history of head injury or neurological disorders, (b) current moderate or severe substance use disorder, and (c) lifetime history of bipolar or psychotic disorders, oppositional defiant disorder, conduct disorder, organic mental disorder, or developmental disorder.
+Participants (N=172) were from a larger, ongoing project examining adolescent depression. Adolescents, ages 13-18-years-old, were recruited from community and mental health clinics in New York, NY and Chicago, IL. All study procedures were conducted in accordance with the Declaration of Helsinki and approved by the [redacted for anonymous review] Institutional Review Boards. Table 1 summarizes participant demographic and clinical characteristics. Informed assent and consent were obtained from the adolescent and parent, respectively, and adolescents 18 years-old provided consent. See Supplement for general inclusion criteria. As the parent study is interested in adolescent depression, the sample is enriched for depression, which increases potential variability in affect and thus, our ability to detect associations with positive and negative affect. **Specifically, recruitment emphasized oversampling adolescents with current and remitted depression to achieve a sample with rates of depression higher than would typically be found in the community.** This increased potential variability in affect in the present study and thus, our ability to detect associations with positive and negative affect. Of the 172, 160 participants had clean, usable data **(i.e., enough artifact free trials, see Reliability of ERPs)** for the P2, and 151 for the P3.
 
 ## Procedure
 
+Participants completed an EEG task designed to probe neural response to social feedback, 7-days of EMA, and self-report questionnaires of the current depression and anxiety symptoms, as well as lifetime experience of stressful life events.
+
 ### Brain response to acceptance: Social feedback EEG task
 
-Brain activity to social feedback was measured using the Chatroom Task [@guyerAmygdalaVentrolateralPrefrontal2008; @guyerProbingNeuralCorrelates2009] which was completed over two visits. On the first visit, participants were told that they were participating in a multi-site study on adolescent interactions online. Participants created profiles including their hobbies and things about them (e.g., favorite food) and were told that other participants would review their profile and indicate interest (acceptance) or not (rejection) in chatting with them. Next, participants viewed photographs of 50 male and 50 female peers and selected 50 that they were ‘interested’ (high value) and 50 that they were ‘not interested’ (low value) in chatting with online following the second visit. On the second visit (\~1 week later), participants were presented with the “results” showing whether each of the 100 peers were interested in chatting with them or not while EEG data were recorded. Each of the 100 trials included: (a) photograph of the peer and a reminder of participants’ prior choice (2000ms, i.e., ‘You were [not] interested’), (b) fixation cross for a jittered inter-stimulus interval (1000ms), and (c) green check or red ‘X’, indicating whether the peer was ‘Interested’ or ‘Not Interested,’ respectively, (i.e., accepting and rejecting feedback, 2000ms, Figure 1A). After each trial, participants rated their emotional response on a sliding scale from 0-100 from ‘very bad’ to ‘very good.’ Trials were pseudo-randomized with no more than two sequential acceptances/rejections. Participants received 50 acceptance and 50 rejection trials — split by participant interest in the peer (e.g., 25 peers that participants were interested in, and accepted by). After completing the task, participants’ belief in the task was assessed, and then, participants were debriefed. The task therefore has four within-subject conditions: 1) acceptance from high-value peers (i.e., peers that participants were interested in talking to), 2) rejection from high-value peers, 3) acceptance from low-value peers (i.e., peers that participants were not interested in talking to), and 4) rejection from low-value peers.
+Brain activity to social feedback was measured using a variant of the Chatroom Task [@guyerAmygdalaVentrolateralPrefrontal2008; @guyerProbingNeuralCorrelates2009]. First, participants were told they were participating in a multi-site study on adolescent interactions online. Participants created profiles (e.g., hobbies, favorite food, etc.) and were told that other participants would review their profile and indicate interest (acceptance) or not (rejection) in chatting with them. Next, participants viewed photographs of 50 male and 50 female peers and selected 50 that they were 'interested' (high value) and 50 they were 'not interested' (low value) in chatting with online following the next visit. On the second visit (\~1 week later), participants were presented with whether each of the peers were interested in chatting with them or not---while EEG data were recorded. See Figure 1A for details on trial structure. After each trial, participants rated their emotional response (0-100, 'very bad' to 'very good'). Trials were pseudo-randomized with no more than two sequential acceptances/rejections. Participants received 50 acceptance and 50 rejection trials—split by participant interest in the peer. After the task, participants' belief in the task was assessed and they were debriefed. The task therefore has four within-subject conditions, each with 25 trials: 1) acceptance from high-value peers (peers participants were interested in talking to), 2) rejection from high-value peers, 3) acceptance from low-value peers (peers participants were not interested in talking to), and 4) rejection from low-value peers.
 
 ### EEG recording and processing
 
-Continuous EEG data were recorded during the Chatroom task using the 32-channel ActiCHamp from Brain Products (Brain Products, Munich, Germany), digitized at a 500 Hz sampling rate, and referenced online to FCz. Vertical and horizontal EOG data were recorded, and electrode impedances were maintained below 20 K$\Omega$. EEG data were processed offline using EEGLAB version 2022.1 [@delormeEEGLABOpenSource2004] and ERPLAB version 9.00 [@lopez-calderonERPLABOpensourceToolbox2014] toolboxes in MATLAB version r2022b. Independent component analysis (ICA) and automated identification (ICLabel version 1.4) was used to identify and correct for ocular artifacts prior to artifact rejection. Data were re-referenced offline using an average mastoid reference. A 60Hz notch filter and a second-order digital Butterworth filter with a bandpass from 0.1–30Hz were applied. Trials were epoched from -200–2000ms from the feedback and baseline-adjusted by subtracting the average amplitude for 200ms prior to the feedback onset (-200–0ms).
+Continuous EEG data were recorded during the Chatroom task using the 32-channel ActiCHamp (Brain Products, Munich, Germany). See Supplement for details on EEG recording and processing.
 
-Feedback-locked ERPs were averaged separately for each combination of peer value (high, low) and feedback type (acceptance, rejection). Grand averages were inspected to determine time windows to be extracted (Figure 1B). Time windows were chosen based on those windows which showed substantial difference between conditions, and/or were consistent with prior literature [@donaldsonTemporalDynamicsReversal2016; @funkhouserSocialFeedbackValence2020; @peggTimeCourseReactivity2022]. For the RewP and P300, time windows of 150—275ms and 275—425ms were used, respectively. For the RewP, mean amplitude of the difference between acceptance and rejection was maximal at Cz. For the P300, topographic maps of the difference between conditions did not show a clear maximal electrode in the time window. Therefore, the maximal electrode for the P300 (Pz) was based on prior literature [@funkhouserSocialFeedbackValence2020].
+Feedback-locked ERPs were averaged separately for each combination of peer value (high, low) and feedback type (acceptance, rejection). Grand averages were inspected to determine time windows to be extracted at the individual-level (Figure 1B). Time windows were chosen based on those windows which showed substantial difference between conditions. Because this is the first application of the Chatroom task to ERP data, we used the approach recommended by @kappenmanBestPracticesEventRelated2016. They recommend examining the grand-grand average; that is, the difference between acceptance and rejection regardless of neighborhood SES. Alternatively, in cases when previous literature is limited, a ‘grand-grand average’ across all groups, can be used to identify time windows that best capture the relevant ERP component in a collapsed average. That said, results using an a priori time window for the P3 (330--430ms) [@peggTimeCourseReactivity2022; @funkhouserSocialFeedbackValence2020; @rappaportBehavioralPsychiatricCorrelates2024; @weinbergNeuralResponsesSocial2021] are presented in the Supplement. For the P2 and P3, time windows of 150--275ms and 275--425ms were used, respectively. For the P2, mean amplitude of the difference between acceptance and rejection was maximal at Cz. For the P3, topographic maps of the difference between conditions did not show a clear maximal electrode in the time window. Therefore, the maximal electrode for the P3 (Pz) was based on prior literature [@funkhouserSocialFeedbackValence2020].
+
+#### Reliability of ERPs
 
 ```{r}
 segments_df <- read.csv(here::here("../data/eeg_processing/SegmentCount/summary_erp_bin_RewP.csv")) %>%
@@ -345,17 +368,14 @@ too_few_trials <- function(data, acceptance_trials, rejection_trials) {
 # too_few_trials(df_275425_pz, 15, 13)
 ```
 
-#### Reliability of ERPs
-
 ```{r}
-spearman_brown <-spearman_brown %>%
-  dplyr::select(-X) %>%
+spearman_brown <- spearman_brown_raw %>%
   filter(!Time_windows=="Fz 50-150ms")
 ```
 
-The RewP and P300 demonstrated acceptable levels of internal consistency across peer-value (high, low) and feedback conditions (acceptance, rejection), with split-half reliability (*r*) \> `r min(select(spearman_brown, c("Acc_Acc","Acc_Rej","Rej_Acc","Rej_Rej")))`, with particularly high reliability for the high-value peers conditions (acceptance *r* = `r select(spearman_brown, c("Acc_Acc"))[1,]` and `r select(spearman_brown, c("Acc_Acc"))[2,]`, and rejection *r* = `r select(spearman_brown, c("Acc_Rej"))[1,]` and `r select(spearman_brown, c("Acc_Rej"))[2,]`, for RewP and P300, respectively). Split-half reliability was considerably lower for the residualized scores, but remained comparable to other studies (RewP~resid~ *r*\>`r select(spearman_brown, "AA_AR")[1,]`, P3~resid~ *r*\>`r select(spearman_brown, "AA_AR")[2,]`) [@rappaportBehavioralPsychiatricCorrelates2024a; @ethridgePsychometricPropertiesNeural2018; @levinsonReliabilityElectrocorticalResponse2017]. See Supplement for full results.
+The P2 and P3 demonstrated acceptable levels of internal consistency across peer-value (high, low) and feedback conditions (acceptance, rejection), with split-half reliability (*r*) \> `r min(select(spearman_brown, c("Acc_Acc","Acc_Rej","Rej_Acc","Rej_Rej")))`, with particularly high reliability for the high-value peers conditions (acceptance *r* = `r select(spearman_brown, c("Acc_Acc"))[1,]` and `r select(spearman_brown, c("Acc_Acc"))[2,]`, and rejection *r* = `r select(spearman_brown, c("Acc_Rej"))[1,]` and `r select(spearman_brown, c("Acc_Rej"))[2,]`, for P2 and P3, respectively). Split-half reliability was considerably lower for the residualized scores, but remained comparable to other studies [P2~resid~ *r*\>`r select(spearman_brown, "AA_AR")[1,]`, P3~resid~ *r*\>`r select(spearman_brown, "AA_AR")[2,]`, @rappaportBehavioralPsychiatricCorrelates2024; @ethridgePsychometricPropertiesNeural2018; @levinsonReliabilityElectrocorticalResponse2017].
 
-In dependability analyses (another form of reliability), the RewP and P300 achieved acceptable dependability ($\ge$ 0.70) with as few as 12—13 and 13—15 trials, respectively, depending on the peer-value and feedback condition. When using all available trials, up to 25 trials per condition, RewP and P300 achieved good dependability ($\ge$ 0.80; see Supplement). Based on these dependability analyses `r length(dplyr::filter(segments_df, Acc_Acc_seg < 13 | Acc_Rej_seg < 11)$ID)` subjects were excluded for having too few clean trials for the RewP and `r length(dplyr::filter(segments_df, Acc_Acc_seg < 15 | Acc_Rej_seg < 13)$ID)` for the P300 following artifact rejection. This resulted in different samples sizes per component: RewP (n=`r sum(complete.cases(df_150275_cz$Acc_All),na.rm=T)`) and P300 (n=`r sum(complete.cases(df_275425_pz$Acc_All),na.rm=T)`).
+In dependability analyses (another form of reliability), the P2 and P3 achieved acceptable dependability ($\ge$ 0.70) with as few as 12--13 and 13--15 trials, respectively, depending on the peer-value and feedback condition. When using all available trials, up to 25 trials per condition, P2 and P3 achieved good dependability ($\ge$ 0.80). Based on these dependability analyses `r length(dplyr::filter(segments_df, Acc_Acc_seg < 13 | Acc_Rej_seg < 11)$ID)` subjects were excluded for having too few clean trials for the P2 and `r length(dplyr::filter(segments_df, Acc_Acc_seg < 15 | Acc_Rej_seg < 13)$ID)` for the P3 following artifact rejection. This resulted in different final samples sizes per component: P2 (n=`r sum(complete.cases(df_150275_cz$Acc_All),na.rm=T)`) and P3 (n=`r sum(complete.cases(df_275425_pz$Acc_All),na.rm=T)`). See supplement for table of full results of dependability analyses.
 
 ### Ecological momentary assessment (EMA)
 
@@ -363,13 +383,13 @@ In dependability analyses (another form of reliability), the RewP and P300 achie
 subjects_with_less_than_4_responses <- read.csv(file=here::here("../data/number_with_less_than_4_EMA_responses.csv"))
 ```
 
-Ecological momentary assessment data were collected using the Effortless Assessment of Risk States (EARS) app [@lindEffortlessAssessmentRisk2018; @lindReintroducingEffortlessAssessment2023] for 7 days after consenting into the study. Participants received three notifications each day (between 6:30am-8:30am, 3:00pm-5:00pm, and 7:00-10:00pm) to rate their current mood; specifically rating positive and negative affect items on a scale from 0 (*not at all*) to 100 (*extremely*). Positive affect reflected the sum of “happy,” “excited,” and “supported” items, whereas negative affect reflected the sum of “angry,” “anxious,” “sad,” and “rejected” items. List-wise deletion was used such that if, for example, “sad” was skipped, the negative affect composite score was missing for that participant at that time point; however, multilevel models, such as those used in these analyses, accommodate missing data in the dependent variable [@wuAnticipatoryConsummatoryPleasure2017]. Participants were compensated \$1 for every completed set of questions for a maximum of \$3 per day and \$21 total over the course of a week. `r n2w(length(subjects_with_less_than_4_responses$subject_id), cap=TRUE)` participants were excluded for having made too few EMA responses [\<4, @thompsonEverydayEmotionalExperiences2021].
+Ecological momentary assessment data were collected using the Effortless Assessment of Risk States (EARS) app [@lindEffortlessAssessmentRisk2018; @lindReintroducingEffortlessAssessment2023] for 7 days after consenting. Participants received three notifications each day (6:30am--8:30am, 3:00pm--5:00pm, 7:00--10:00pm) to rate their positive and negative affect items on a scale from 0--100 (*not at all* to *extremely*). Composite positive affect (PA) and negative affect (NA) was calculated for each time participants completed a survey. On average, participants completed 14 total assessments of PA (mean PA = 50 ± 21) and 13 total assessments of NA (mean NA = 20 ± 15). Both measures demonstrated moderate test-retest reliability (ICC~PA~=0.57, ICC~NA~=0.54) suggesting that they reliably detected individual differences in PA and NA, as well as within-person change in PA and NA. `r n2w(length(subjects_with_less_than_4_responses$subject_id), cap=TRUE)` participants were excluded from these analyses for having made too few EMA responses [\<4, @thompsonEverydayEmotionalExperiences2021]. See Supplement for further details.
 
 ## Measures
 
-### SES: Area Deprivation Index (ADI)
+### Neighborhood SES: Area Deprivation Index (ADI)
 
-The area deprivation index [2021 version 4.0.1, @kindMakingNeighborhooddisadvantageMetrics2018; @universityofwisconsinschoolofmedicineandpublichealthAreaDeprivationIndex2023] is a composite measure based on 17 dimensions of socioeconomic disadvantage for an individual’s neighborhood including education, employment, housing quality, and poverty-related factors, all measured via the American Community Survey. Neighborhoods are determined based on block groups and are assigned a percentile from 1 to 100, where a higher percentile indicates greater levels of neighborhood disadvantage. In cases when ADI values were missing (e.g., inability to accurately estimate ADI in block groups where an unusually large number of people lived), it was estimated using the ADI of the nearest block group with available data (often \<1 mile from the original address). Adolescents living on college campuses provided their most recent non-college address; however, for four participants these addresses were outside of the USA or could not be obtained, and thus their college address was used. ADI percentile was reverse scored so that higher scores represented greater SES.
+The area deprivation index [2021 version 4.0.1, @kindMakingNeighborhooddisadvantageMetrics2018; @universityofwisconsinschoolofmedicineandpublichealthAreaDeprivationIndex2023] is a composite measure of 17 dimensions of socioeconomic disadvantage for an individual's neighborhood including education, employment, housing quality, and poverty-related factors, all measured via the American Community Survey. Neighborhoods are determined based on block groups and are assigned a percentile from 1 to 100, where a higher percentile indicates greater levels of neighborhood disadvantage. ADI percentile was reverse scored so that higher scores represented greater neighborhood SES. See Supplement for further details.
 
 ### Covariates
 
@@ -380,59 +400,73 @@ idas_dep <- formatC(psych::alpha(df_275425_pz[,c("idas_1_i","idas_2_i","idas_5_i
 idas_anx <- formatC(psych::alpha(df_275425_pz[,c("idas_7_i","idas_16_i","idas_32_i","idas_39_i","idas_45_i","idas_49_i","idas_56_i","idas_58_i","idas_15_i","idas_18_i","idas_20_i","idas_41_i","idas_47_i","idas_99_i")])$total$std.alpha,format="f",2)
 ```
 
-The expanded Inventory of Depression and Anxiety Symptoms [IDAS-II, @watsonDevelopmentValidationNew2012] is a 99-item, self-report instrument that measures the severity of depression, anxiety, and bipolar disorder symptoms over the past two weeks. Items are scored on a 5-point scale (1=not at all; 5=extremely). For the present study, 52-items were selected to assess current depression and anxiety symptoms. The depression (Cronbach's $\alpha$ = `r idas_dep`) and anxiety (a combination of the panic and social anxiety subscales; Cronbach's $\alpha$ = `r idas_anx`) demonstrated excellent internal consistency.
+To assess whether the examined relationships persist over-and-above depression and anxiety symptoms, we also included depression and anxiety symptoms as covariates. The expanded Inventory of Depression and Anxiety Symptoms [IDAS-II, @watsonDevelopmentValidationNew2012] is a 99-item, self-report instrument that measures the severity of depression, anxiety, and bipolar disorder symptoms over the past two weeks. Items are scored on a 5-point scale (1=not at all; 5=extremely). For the present study, 52-items were selected to assess current depression and anxiety symptoms. The depression (Cronbach's $\alpha$ = `r idas_dep`) and anxiety (a combination of the panic and social anxiety subscales; Cronbach's $\alpha$ = `r idas_anx`) demonstrated excellent internal consistency. Mean levels in the sample suggest that youth across both sites were experiencing moderate levels of depression (58th percentile compared to national norms) and anxiety [76th percentile on social anxiety scale and $\ge$ 71st percentile on panic scale, @nelsonNationalNormsExpanded2018].
 
 #### Stressful life events
 
-The Stress and Adversity Inventory for Adolescents [STRAIN, @slavichStressAdversityInventory2019] was administered to measure participants’ exposure to stressors over their lifetime. This interview assesses exposures to 75 different stressors across 12 primary life domains (e.g., education, parent/guardian, death, life-threatening situations) and five social-psychological characteristics (e.g., interpersonal loss, physical danger, humiliation). If a participant endorsed a stressor, they rated its severity, frequency, timing, and duration. We used two summary scores: 1) total lifetime stressor count and 2) severity for all acute life events and chronic difficulties, with higher scores indicating more frequent stress exposure and greater severity. Prior studies support the psychometric properties of the STRAIN, including excellent test-retest reliability [*r* = 0.90-0.95, @cazassaStressAdversityInventory2020; @slavichAssessingLifetimeStress2018]. Given the format of the STRAIN, which requires participants to endorse whether a stressor occurred to report its severity, Cronbach’s $\alpha$ could not be measured.
+To assess whether the examined relationships persist over-and-above those with lifetime experienced stressful life events, we also included the frequency and severity of stress life events as covariates. The Stress and Adversity Inventory for Adolescents [STRAIN, @slavichStressAdversityInventory2019] was used to measure participants' exposure to stressors over their lifetime. This interview assesses exposures to 75 different stressors across 12 primary life domains (e.g., education, parent/guardian, death, life-threatening situations) and five social-psychological characteristics (e.g., interpersonal loss, physical danger, humiliation). If a participant endorsed a stressor, they rated its severity, frequency, timing, and duration. We used two summary scores: 1) total lifetime stressor count and 2) severity for all acute life events and chronic difficulties, with higher scores indicating more frequent stress exposure and greater severity. Prior studies support the psychometric properties of the STRAIN, including excellent test-retest reliability [*r* = 0.90--0.95, @cazassaStressAdversityInventory2020; @slavichAssessingLifetimeStress2018]. Given the format of the STRAIN, which requires participants to endorse whether a stressor occurred to report its severity, Cronbach's $\alpha$ could not be measured.
 
 ## Data analysis
 
 ### In-task emotional response ratings
 
-Omnibus ANOVAs tested whether in-task emotion ratings varied as a function of Peer value (high, low) and Feedback type (acceptance, rejection); there was too little between-subject variance to use MLMs to model random intercept. Post-hoc paired samples t-tests compared levels of Peer value and Feedback type. Multiple regression models tested whether behavioral ratings were associated with SES.
+Omnibus ANOVAs tested whether in-task emotion ratings varied as a function of Peer value (high/low) and Feedback type (acceptance/rejection); there was too little between-subject variance to use MLMs to model random intercept. Post-hoc paired samples t-tests compared levels of Peer value and Feedback type. Multiple regression models tested whether behavioral ratings were associated with neighborhood SES.
 
 ### ERP task effects
 
-Omnibus MLMs included random intercept effects of participants and tested whether mean ERP amplitude varied as a function of Peer value (high, low) and Feedback type (acceptance and rejection). See Supplement for these results.
+Omnibus MLMs included random intercept effects of participants and tested whether mean ERP amplitude varied as a function of Peer value (high/low) and Feedback type (acceptance/rejection). See Supplement for these results.
 
 ### Multilevel multiple regression models (MLMs)
 
-#### SES related to ERP residualized scores
+#### Neighborhood SES moderating association between ERP and EMA measures of affect
 
-To compute residualized scores to acceptance, we calculated the unstandardized residuals of brain activity to acceptance, accounting for brain activity to rejection. For aim 1, MLMs tested whether SES was associated with residualized scores to acceptance for each component (RewP~resid~, P300~resid~).
+Multilevel multiple regression models tested whether neighborhood SES moderated associations between ERP amplitudes and EMA ratings of negative/positive affect. Models included random intercept effects of subject and fixed effect of study site. Given a positive skew and large number of zeros in negative affect, negative affect was cube-root transformed and zero-inflated Gaussian multilevel models were used. All predictors were included in both conditional and zero-inflation portions of the model. Similar models were used to assess whether neighborhood SES moderated associations between in-task emotional response ratings and EMA-rated affect. All models covaried for site and demographic factors (age, sex-assigned-at-birth). To test for specificity of effects for neighborhood SES, analyses also covaried for lifetime stressors (number and severity of stressful life events) and depression and anxiety symptoms where noted. Nominal p values presented, with corrected p values noted given that association with neighborhood SES is examined across two ERP components. Day was included in the model to account for linear time trends.
 
-#### SES moderating association between ERP and EMA measures of affect
+```{r}
+# Race
+df_50150_fz_race <- df_50150_fz %>%
+  mutate(race = as.factor(case_match(demo_child_race, "White" ~ "White",
+                                             "Black or African American" ~ "Black or African American",
+                                             "Asian" ~ "Asian",
+                                             "More than one race" ~ "More than one race",
+                                             "American Indian/Alaska Native" ~ NA,
+                                             "Native Hawaiian or Other Pacific Islander" ~ NA,
+                                             "Unknown or not reported" ~ NA)),
+          race = fct_relevel(race, "White"),
+         demo_child_hispanic = as.factor(demo_child_hispanic))
 
-For aim 2, multilevel multiple regression models tested whether SES moderated associations between ERP amplitudes and EMA ratings of negative/positive affect. These models included random intercept effects of subject and fixed effect of study site. Given a positive skew and large number of zeros in the measure of negative affect, negative affect was cube-root transformed and zero-inflated Gaussian multilevel models were used. All predictors were included in both the conditional and zero-inflation portions of the model. Similar models were used to assess whether SES moderated associations between in-task emotional response ratings and EMA-rated negative affect. All models covaried for site and demographic factors (e.g., age, sex-assigned-at-birth). To test for specificity of effects for SES, analyses also covaried for lifetime stressors (number of stressful life events, severity of stressful life events) and symptoms of depression and anxiety where noted.
+ses_race <- lm(ADI_NATRANK_z ~ race + site + Age_z + demo_child_sex, df_50150_fz_race)
+emm_race <- emmeans(ses_race, ~ race)
+race_posthoc <- as.data.frame(pairs(emm_race, adjust = "fdr"))
+
+ses_hisp <- lm(ADI_NATRANK_z ~ demo_child_hispanic + site + Age_z + demo_child_sex, df_50150_fz_race)
+emm_hisp <- emmeans(ses_hisp, ~ demo_child_hispanic)
+hisp_posthoc <- as.data.frame(pairs(emm_hisp, adjust = "fdr"))
+```
+
+Finally, to assure that SES effects are not conflated by race/ethnicity differences, we tested whether findings were similar when neighborhood SES was replaced with race (White, Black or African American, Asian, More than one race) or Hispanic ethnicity. Racial identities of American Indian/Alaska Native or Native Hawaiian or Other Pacific Islander were not included due to small sample size (n=3 total). Of note, neighborhood SES was significantly lower in Black or African American participants than White (`r apa_print(race_posthoc)$statistic$White_Black_or_African_American`), Asian (`r apa_print(race_posthoc)$statistic$Asian_Black_or_African_American`), and multiracial participants (`r apa_print(race_posthoc)$statistic$Black_or_African_American_More_than_one_race`). Neighborhood SES was also significantly lower in Hispanic than non-Hispanic participants (`r apa_print(hisp_posthoc)$statistic`).
+
+#### Neighborhood SES related to ERP residualized scores
+
+To compute residualized scores to acceptance, we calculated the unstandardized residuals of brain activity to acceptance, accounting for brain activity to rejection. For aim 1, MLMs tested whether neighborhood SES was associated with residualized scores to acceptance for each component (P2~resid~, P3~resid~). Nominal p values presented, with corrected p values noted given that association with neighborhood SES is examined across two ERP components.
 
 # Results
-
-```{r functions including set-model-predictors}
+```{r function for set-model-predictors}
 ses_lm <- function(data, y) {
   y <- enquo(y)
 
   model_formula <- formula(paste0(quo_name(y), "~ ADI_NATRANK_z + site + Age_c + demo_child_sex + StressCT_z + StressTH_z + IDAS_depression_z + IDAS_anxiety_z"))
   lm(model_formula, data = data)
 }
-
-apa_printt <- function(model) {
-  glue_apa_results(broom::tidy(model, conf.int = TRUE)
-    , est_glue = "*t*(<<parameter>>)=<<statistic>>, 95% CI [<<conf.low>>,<<conf.high>>]"
-    , stat_glue = "*p*<<add_equals2(p.value)>>"
-    , term_names = sanitize_terms(make.names(names(coef(model))))
-)
-}
 ```
 
 ## In-task emotional response ratings
-
 ```{r}
 df_BUDS_rating_it_pt <- df_BUDS_rating_it_pt %>%
 mutate(site = case_when(ID < 9000 ~ "NYC",
                           ID > 8999 ~ "Chicago"))
 
-ratings_model <- lm(aov(rating ~ site + Feedback*Voting + Error(ID/(Feedback*Voting)), df_BUDS_rating_it_pt)) # wrapping with lm() to make it work with apa_print
+ratings_model <- anova(lm(aov(rating ~ site + Feedback*Voting + Error(ID/(Feedback*Voting)), df_BUDS_rating_it_pt))) # wrapping with lm() to make it work with apa_print
 
 df_BUDS_rating_it_pt_wide <- df_BUDS_rating_it_pt %>%
   pivot_wider(id_cols=ID, names_from = c(Feedback, Voting), values_from = rating, values_fn = mean)
@@ -440,22 +474,62 @@ df_BUDS_rating_it_pt_wide <- df_BUDS_rating_it_pt %>%
 ttest_like <- t.test(df_BUDS_rating_it_pt_wide$Accept_Like, df_BUDS_rating_it_pt_wide$Reject_Like, paired=TRUE)
 ttest_dislike <- t.test(df_BUDS_rating_it_pt_wide$Accept_Dislike, df_BUDS_rating_it_pt_wide$Reject_Dislike, paired=TRUE)
 
-d_like <- paste0("Cohen's D=",round(cohensD(df_BUDS_rating_it_pt_wide$Accept_Like, df_BUDS_rating_it_pt_wide$Reject_Like, method="paired"),2))
-d_dislike <- paste0("Cohen's D=",round(cohensD(df_BUDS_rating_it_pt_wide$Accept_Dislike, df_BUDS_rating_it_pt_wide$Reject_Dislike, method="paired"),2))
+accept_like <- paste0("Acceptance mean=",round(mean(df_BUDS_rating_it_pt_wide$Accept_Like, na.rm=TRUE),2),"±",round(sd(df_BUDS_rating_it_pt_wide$Accept_Like, na.rm=TRUE),2),")")
+reject_like <- paste0("Rejection mean=",round(mean(df_BUDS_rating_it_pt_wide$Reject_Like, na.rm=TRUE),2),"±",round(sd(df_BUDS_rating_it_pt_wide$Reject_Like, na.rm=TRUE),2),")")
+
+accept_dislike <- paste0("Acceptance mean=",round(mean(df_BUDS_rating_it_pt_wide$Accept_Dislike, na.rm=TRUE),2),"±",round(sd(df_BUDS_rating_it_pt_wide$Accept_Dislike, na.rm=TRUE),2),")")
+reject_dislike <- paste0("Rejection mean=",round(mean(df_BUDS_rating_it_pt_wide$Reject_Dislike, na.rm=TRUE),2),"±",round(sd(df_BUDS_rating_it_pt_wide$Reject_Dislike, na.rm=TRUE),2),")")
+
+d_like <- paste0("Cohen's D=",round(cohensD(df_BUDS_rating_it_pt_wide$Accept_Like, df_BUDS_rating_it_pt_wide$Reject_Like, method="paired"),2),", ",accept_like,", ",reject_like)
+d_dislike <- paste0("Cohen's D=",round(cohensD(df_BUDS_rating_it_pt_wide$Accept_Dislike, df_BUDS_rating_it_pt_wide$Reject_Dislike, method="paired"),2),", ",accept_dislike,", ",reject_dislike)
+
+mean_acc_like <- paste0(round(mean(df_BUDS_rating_it_pt_wide$Accept_Like, na.rm=T),2), " (",round(sd(df_BUDS_rating_it_pt_wide$Accept_Like, na.rm=T),2),")")
+mean_rej_like <- paste0(round(mean(df_BUDS_rating_it_pt_wide$Reject_Like, na.rm=T),2), " (",round(sd(df_BUDS_rating_it_pt_wide$Reject_Like, na.rm=T),2),")")
+mean_acc_dislike <- paste0(round(mean(df_BUDS_rating_it_pt_wide$Accept_Dislike, na.rm=T),2), " (",round(sd(df_BUDS_rating_it_pt_wide$Accept_Like, na.rm=T),2),")")
+mean_rej_dislike <- paste0(round(mean(df_BUDS_rating_it_pt_wide$Reject_Dislike, na.rm=T),2), " (",round(sd(df_BUDS_rating_it_pt_wide$Reject_Dislike, na.rm=T),2),")")
 ```
 
-Omnibus MLMs showed a significant Peer value x Feedback type interaction (`r paste0(substr(apa_printlm(ratings_model)$full_result$FeedbackReject_VotingLike, 0, 40), "*p*< 0.001")`) as participants rated acceptance from high-value peers (i.e., peers that they were interested in) as feeling significantly better than rejection from high-value peers (`r paste0(d_like, ", ", apa_printt(ttest_like)$full_result)`), and participants rated feeling worse in response to acceptance than rejection from low-value peers (`r paste0(d_dislike, ", ", apa_printt(ttest_dislike)$full_result)`). This counter-intuitive behavioral finding calls into question how participants perceived low-value acceptance and rejection. Given these findings and because peer value interacted with feedback for the RewP and P300, further analyses were conducted only for feedback from high-value peers (see Supplement for results and discussion of this counter-intuitive finding for low-value peers).
-
-## Brain responses to peer feedback and socioeconomic status (SES)
-
-### SES associations with RewP~resid~ and P300~resid~
+Omnibus ANOVAs showed a significant Peer value x Feedback type interaction (`r paste0(apa_print(ratings_model)$statistic$Feedback_Voting)`) as participants rated acceptance from high-value peers (i.e., peers that they were interested in) as feeling significantly better than rejection from high-value peers (`r paste0(d_like, ", ", apa_printt(ttest_like)$full_result)`), and participants rated feeling worse in response to acceptance than rejection from low-value peers (`r paste0(d_dislike, ", ", apa_printt(ttest_dislike)$full_result)`). This counter-intuitive behavioral finding for low-value peers calls into question how participants perceived low-value acceptance and rejection. However, this result is not completely unexpected: previous work suggests that this likely reflects participants feeling good that they were “right”—that is, that they rejected the person who rejected them—and feeling bad (e.g., guilty, sad about ‘missing out’) when they were “wrong”—that is, rejected someone who accepted them [@quarmleyKnewYouWerent2019]. We were concerned that it would be difficult to interpret responses to low-value peers, since they may conflate multiple psychological processes. Therefore, further analyses were conducted only for feedback from high-value peers.
 
 ```{r}
-rewp_aaar_model <- ses_lm(df_150275_cz,AA_AR_z)
-p300_aaar_model <- ses_lm(df_275425_pz,AA_AR_z)
+df_BUDS_rating_it_pt_demo <- df_BUDS_rating_it_pt %>%
+    dplyr::group_by(ID, Condition) %>%
+    dplyr::summarise(rating=mean(rating)) %>%
+    dplyr::ungroup() %>%
+    pivot_wider(names_from = Condition, values_from = rating, id_cols = ID) %>%
+  filter(complete.cases(Acc_Acc)) %>%
+  mutate(beh_AA_AR_z = scale(residuals(lm(Acc_Acc ~ Acc_Rej, .)), center=T, scale=T),
+         beh_AR_AA_z = scale(residuals(lm(Acc_Rej ~ Acc_Acc, .)), center=T, scale=T),
+         beh_RA_RR_z = scale(residuals(lm(Rej_Acc ~ Rej_Rej, .)), center=T, scale=T),
+         beh_AA_RA_z = scale(residuals(lm(Acc_Acc ~ Rej_Acc, .)), center=T, scale=T)) %>%
+  select(ID, starts_with("beh_")) %>%
+  left_join(df_50150_fz, by="ID")
+
+df_BUDS_rating_it_pt_ema <- df_50150_fz_ema %>%
+  select(ID, na, pa, daysFrom) %>%
+    full_join(df_BUDS_rating_it_pt_demo, by="ID") %>%
+    mutate(na_cubert = na^(1/3))
+
+# Models
+ratings_ses_model_AA_AR <- ses_lm(df_BUDS_rating_it_pt_demo, beh_AA_AR_z)
+
+model_behavioral_rating_ses_ema_pa <- glmmTMB(pa ~ ADI_NATRANK_z*beh_AA_AR_z + daysFrom + Age_c + demo_child_sex + StressCT_z + StressTH_z + IDAS_depression_z + IDAS_anxiety_z + site + (1 | ID),
+  data = df_BUDS_rating_it_pt_ema,
+  family=gaussian, REML=TRUE)
+
+model_behavioral_rating_ses_ema_na <- glmmTMB(na_cubert ~ ADI_NATRANK_z*beh_AA_AR_z + daysFrom + Age_c + demo_child_sex + StressCT_z + StressTH_z + IDAS_depression_z + IDAS_anxiety_z + site + (1 | ID),
+                zi = ~ .,
+  data = df_BUDS_rating_it_pt_ema,
+  family=gaussian, REML=TRUE)
+
+model_behavioral_rating_ses_ema_pa_p <- tidy(model_behavioral_rating_ses_ema_pa) %>% filter(effect=="fixed",component=="cond",term=="ADI_NATRANK_z:beh_AA_AR_z") %>% select(p.value)
+
+model_behavioral_rating_ses_ema_na_p <- tidy(model_behavioral_rating_ses_ema_na) %>% filter(effect=="fixed",component=="cond",term=="ADI_NATRANK_z:beh_AA_AR_z") %>% select(p.value)
 ```
 
-Lower SES was significantly related to a more blunted RewP~resid~ and P300~resid~ to acceptance relative to rejection (see Figure 2) over-and-above site, demographic factors (e.g., age, sex-assigned-at-birth), lifetime stressors (number of stressful life events, severity of stressful life events), and symptoms of depression and anxiety. Results are consistent when excluding those who reported that they were not deceived[^1] (see Supplement).
+Neighborhood SES did not moderate the association between in-task emotional ratings to feedback (i.e., acceptance ratings residualized for rejection ratings) and EMA positive or negative affect (Acceptance rating~resid~: *p's* >`r round(min(c(model_behavioral_rating_ses_ema_pa_p$p.value, model_behavioral_rating_ses_ema_na_p$p.value)),2)`). In-task emotional ratings to feedback were also not significantly associated with neighborhood SES (`r apa_printlm(ratings_ses_model_AA_AR)$full_result$ADI_NATRANK_z`).
+
+## Brain responses to peer feedback and neighborhood SES
 
 ```{r}
 load(file=here("../data/BUDS_behavior.RData"))
@@ -469,24 +543,44 @@ df_275425_pz_dec <- df_275425_pz_rating %>%
   right_join(df_275425_pz, by="ID")
 ```
 
-[^1]: Only `r round(sum(df_150275_cz_dec$SP_debriefing_deceived_f==2, na.rm=TRUE)/sum(table(df_150275_cz_dec$SP_debriefing_deceived_f))*100,2)`% of participants with RewP~resid~ data and `r round(sum(df_275425_pz_dec$SP_debriefing_deceived_f==2, na.rm=TRUE)/sum(table(df_275425_pz_dec$SP_debriefing_deceived_f))*100,2)`% of participants with P300~resid~ data stated that they did not believe that they would be chatting with one of the peers from the task (n= `r sum(is.na(df_150275_cz_dec$SP_debriefing_deceived_f))` and `r sum(is.na(df_275425_pz_dec$SP_debriefing_deceived_f))` missing this data, respectively). Given the potential for deception to affect results, we present additional analyses excluding those who did not endorse deception in the Supplement.
-
-### SES moderation of association between RewP~resid~/P300~resid~ and affect
+### Neighborhood SES moderation of association between P2~resid~/P3~resid~ and affect
 
 #### Negative Affect
 
-```{r}
-model_150275_ema_na <- glmmTMB(na_cubert ~ ADI_NATRANK_z*AA_AR_z + Age_z + demo_child_sex + site + (1 | ID),
+```{r EMA descriptives and reliability}
+# No difference in results of summary stats of EMA whether you use df_275425_pz_ema or df_150275_cz_ema
+summary_ema <- df_275425_pz_ema %>%
+  filter(complete.cases(ADI_NATRANK_z) & complete.cases(AA_AR_z)) %>%
+  group_by(ID) %>%
+  summarise(pa_assessments = sum(complete.cases(pa)),
+            na_assessments = sum(complete.cases(na)),
+            mean_na = mean(na, na.rm=TRUE),
+            mean_pa = mean(pa, na.rm=TRUE))
+
+# Reliability
+vc_na  <- VarCorr(lmer(na ~ 1 + (1 | ID), data = df_275425_pz_ema, REML = TRUE))
+sig_b_na <- as.numeric(vc_na$ID)     # between-subject variance (random intercept)
+sig_w_na <- attr(vc_na, "sc")^2           # within-subject (residual) variance
+ICC_na <- sig_b_na / (sig_b_na + sig_w_na)
+
+vc_pa  <- VarCorr(lmer(pa ~ 1 + (1 | ID), data = df_275425_pz_ema, REML = TRUE))
+sig_b_pa <- as.numeric(vc_pa$ID)     # between-subject variance (random intercept)
+sig_w_pa <- attr(vc_pa, "sc")^2           # within-subject (residual) variance
+ICC_pa <- sig_b_pa / (sig_b_pa + sig_w_pa)
+```
+
+```{r EMA models}
+model_150275_ema_na <- glmmTMB(na_cubert ~ ADI_NATRANK_z*AA_AR_z + daysFrom + Age_z + demo_child_sex + site + (1 | ID),
                 zi = ~ .,
   data = df_150275_cz_ema,
   family=gaussian, REML=TRUE)
 
-model_275425_ema_na <- glmmTMB(na_cubert ~ ADI_NATRANK_z*AA_AR_z + Age_z + demo_child_sex + site + (1 | ID),
+model_275425_ema_na <- glmmTMB(na_cubert ~ ADI_NATRANK_z*AA_AR_z + daysFrom + Age_z + demo_child_sex + site + (1 | ID),
                                    zi = ~ .,
   data = df_275425_pz_ema,
   family=gaussian, REML=TRUE)
 
-rewp_na_stat <- c(tidy(model_150275_ema_na) %>% 
+p2_na_stat <- c(tidy(model_150275_ema_na) %>% 
                     filter(effect == "fixed", component == "cond", term == "ADI_NATRANK_z:AA_AR_z"),
                   as.data.frame(confint(model_150275_ema_na)) %>% 
                     rownames_to_column("row_name") %>% 
@@ -494,7 +588,7 @@ rewp_na_stat <- c(tidy(model_150275_ema_na) %>%
                        mutate(lower = round3(`2.5 %`), upper=round3(`97.5 %`)) %>% 
                        select(lower,upper))
 
-p300_na_stat <- c(tidy(model_275425_ema_na) %>%
+p3_na_stat <- c(tidy(model_275425_ema_na) %>%
                     filter(effect == "fixed", component == "cond", term == "ADI_NATRANK_z:AA_AR_z"),
                   as.data.frame(confint(model_275425_ema_na)) %>%
                     rownames_to_column("row_name") %>%
@@ -503,35 +597,43 @@ p300_na_stat <- c(tidy(model_275425_ema_na) %>%
                        select(lower,upper))
 ```
 
-```{r}
-## REWP
+```{r EMA simple slopes}
+## P2
 mean_ses <- mean(df_150275_cz$ADI_NATRANK_z, na.rm=TRUE)
 sd_ses <- sd(df_150275_cz$ADI_NATRANK_z, na.rm=TRUE)
 SES_list <- list(ADI_NATRANK_z=round(c(mean_ses + sd_ses,mean_ses - sd_ses),2)) 
 
-m_rewp_acc <- glmmTMB(na_cubert ~ ADI_NATRANK_z*AA_AR_z + Age_z + demo_child_sex + site + (1 | ID),
+m_p2_acc <- glmmTMB(na_cubert ~ ADI_NATRANK_z*AA_AR_z + daysFrom + Age_z + demo_child_sex + site + (1 | ID),
         zi = ~ .,
   data = df_150275_cz_ema,
   family=gaussian, REML=TRUE)
 
-m_rewp_acc_ss <- emtrends(m_rewp_acc, pairwise ~ADI_NATRANK_z, var="AA_AR_z",at=SES_list, adjust="none")|> test()
+m_p2_acc_ss <- emtrends(m_p2_acc, pairwise ~ADI_NATRANK_z, var="AA_AR_z",at=SES_list, adjust="none")|> test()
 
-## P300
+## P3
 mean_ses <- mean(df_275425_pz$ADI_NATRANK_z, na.rm=TRUE)
 sd_ses <- sd(df_275425_pz$ADI_NATRANK_z, na.rm=TRUE)
 SES_list <- list(ADI_NATRANK_z=round(c(mean_ses + sd_ses,mean_ses - sd_ses),2)) 
 
-m_p300_acc <- glmmTMB(na_cubert ~ ADI_NATRANK_z*AA_AR_z + Age_c + demo_child_sex + site + (1 | ID),
+m_p3_acc <- glmmTMB(na_cubert ~ ADI_NATRANK_z*AA_AR_z + daysFrom + Age_c + demo_child_sex + site + (1 | ID),
         zi = ~ .,
   data = df_275425_pz_ema,
   family=gaussian, REML=TRUE)
 
-m_p300_acc_ss <- emtrends(m_p300_acc, pairwise ~ADI_NATRANK_z, var="AA_AR_z",at=SES_list, adjust="none")|> test()
+m_p3_acc_ss <- emtrends(m_p3_acc, pairwise ~ADI_NATRANK_z, var="AA_AR_z",at=SES_list, adjust="none")|> test()
+
+m_p3_acc_cov <- glmmTMB(na_cubert ~ ADI_NATRANK_z*AA_AR_z + daysFrom + Age_c + demo_child_sex + StressCT_z + StressTH_z + IDAS_depression_z + IDAS_anxiety_z + site + (1 | ID),
+        zi = ~ .,
+  data = df_275425_pz_ema,
+  family=gaussian, REML=TRUE)
+
+m_p3_acc_cov_ss <- emtrends(m_p3_acc_cov, pairwise ~ADI_NATRANK_z, var="AA_AR_z",at=SES_list, adjust="none")|> test()
 ```
 
-SES significantly moderated the relationship between EMA-assessed negative affect and RewP~resid~ and P300~resid~ to acceptance relative to rejection (Table 2, Figure 3), over-and-above site and demographic factors. Follow-up simple slope analyses showed that no simple slopes were significant for the SES x RewP~resid~ interaction. By contrast, there were significant simple slopes for the SES x P300~resid~, as lower SES was associated with a more negative relationship between P300~resid~ to acceptance relative to rejection and subsequent negative affect. That is, individuals with lower SES who had blunted sensitivity to acceptance exhibited greater negative affect. Results are consistent when excluding those who reported not being deceived (see Supplement). As a test of specificity, we added lifetime stressors and symptoms of depression and anxiety as covariates; the moderation was still significant when these variables were included (see Supplement).
+Neighborhood SES significantly moderated the relationship between P2~resid~ and P3~resid~ to acceptance relative to rejection **(from high-value peers)** and EMA-assessed negative affect (Table 3, Figure 3), over-and-above site and demographic factors. **Follow-up simple slope analyses showed that no simple slopes were significant for the neighborhood SES x P2~resid~ interaction (*p's* \> `r round(min(m_p2_acc_ss$emtrends$p.value),2)`). By contrast, there were significant simple slopes for the neighborhood SES x P3~resid~ interaction, as lower neighborhood SES was associated with a more negative relationship between P3~resid~ to acceptance relative to rejection and subsequent negative affect ($\beta$=`r round(m_p3_acc_ss$emtrends$AA_AR_z.trend[2],3)`, *p* = `r apa_p(m_p3_acc_ss$emtrends$p.value[2])`). That is, individuals from lower SES neighborhoods who had blunted sensitivity to acceptance exhibited greater negative affect.** Results were similar when excluding those who reported not being deceived (see Supplement). **As a test of specificity, we added lifetime stressors and symptoms of depression and anxiety as covariates; the moderation and simple slope ($\beta$ = `r round(m_p3_acc_cov_ss$emtrends$AA_AR_z.trend[2],2)`, *p* = `r apa_p(m_p3_acc_cov_ss$emtrends$p.value[2])`) was still significant when these variables were included (see Supplement).** Race did not interact with P2~resid~ nor P3~resid~ to predict negative affect, nor did Hispanic ethnicity interact with P2~resid~; however, Hispanic ethnicity significantly interacted with P3~resid~ to predict negative affect (see Supplement).
 
 #### Positive Affect
+
 ```{r}
 # Positive affect
 model_150275_ema_pa <- glmmTMB(pa ~ ADI_NATRANK_z*AA_AR_z + Age_c + demo_child_sex + StressCT_z + StressTH_z + site + (1 | ID),
@@ -542,7 +644,7 @@ model_275425_ema_pa <- glmmTMB(pa ~ ADI_NATRANK_z*AA_AR_z + Age_c + demo_child_s
   data = df_275425_pz_ema,
   family=gaussian, REML=TRUE)
 
-rewp_pa_stat <- c(tidy(model_150275_ema_pa) %>% 
+p2_pa_stat <- c(tidy(model_150275_ema_pa) %>% 
                     filter(effect == "fixed", component == "cond", term == "ADI_NATRANK_z:AA_AR_z"),
                   as.data.frame(confint(model_150275_ema_pa)) %>% 
                     rownames_to_column("row_name") %>% 
@@ -550,7 +652,7 @@ rewp_pa_stat <- c(tidy(model_150275_ema_pa) %>%
                        mutate(lower = round(`2.5 %`,2), upper=round(`97.5 %`,2)) %>% 
                        select(lower,upper))
 
-p300_pa_stat <- c(tidy(model_275425_ema_pa) %>%
+p3_pa_stat <- c(tidy(model_275425_ema_pa) %>%
                     filter(effect == "fixed", component == "cond", term == "ADI_NATRANK_z:AA_AR_z"),
                   as.data.frame(confint(model_275425_ema_pa)) %>%
                     rownames_to_column("row_name") %>%
@@ -559,31 +661,50 @@ p300_pa_stat <- c(tidy(model_275425_ema_pa) %>%
                        select(lower,upper))
 ```
 
-SES did not moderate the relationship between positive affect and RewP~resid~ to acceptance ($\beta$=`r rewp_pa_stat$estimate`, 95% CI=[`r paste0(rewp_pa_stat$lower,", ", rewp_pa_stat$upper)`], *p*=`r rewp_pa_stat$p.value`), nor between positive affect and P300~resid~ to acceptance ($\beta$=`r p300_pa_stat$estimate`, 95% CI=[`r paste0(p300_pa_stat$lower,", ", p300_pa_stat$upper)`], *p*=`r p300_pa_stat$p.value`).
+Neighborhood SES did not moderate the relationship between P2~resid~ to acceptance **(from high-value peers)** and EMA-assessed positive affect ($\beta$=`r round(p2_pa_stat$estimate,2)`, 95% CI=[`r paste0(p2_pa_stat$lower,", ", p2_pa_stat$upper)`], *p*=`r round(p2_pa_stat$p.value,2)`), nor between P3~resid~ to acceptance (from high-value peers) and positive affect ($\beta$=`r round(p3_pa_stat$estimate,2)`, 95% CI=[`r paste0(p3_pa_stat$lower,", ", p3_pa_stat$upper)`], *p*=`r round(p3_pa_stat$p.value,2)`).
+
+### Neighborhood SES associations with P2~resid~ and P3~resid~
+
+```{r}
+p2_aaar_model <- ses_lm(df_150275_cz,AA_AR_z)
+p3_aaar_model <- ses_lm(df_275425_pz,AA_AR_z)
+```
+
+Lower neighborhood SES was significantly related to a more blunted P2~resid~ and P3~resid~ to acceptance **(from high-value peers**; see Table 2 and Figure 2) over-and-above site, demographic factors (e.g., age, sex-assigned-at-birth), lifetime stressors (number of stressful life events, severity of stressful life events), and symptoms of depression and anxiety. Results are consistent when excluding those who reported that they were not deceived[^1]; neither race nor Hispanic ethnicity were significantly associated with P2~resid~ or P3~resid~ (see Supplement).
+
+[^1]: Only `r round(sum(df_150275_cz_rating$SP_debriefing_deceived_f==2, na.rm=TRUE)/sum(table(df_150275_cz_rating$SP_debriefing_deceived_f))*100,2)`% of participants with P2~resid~ data and `r round(sum(df_275425_pz_rating$SP_debriefing_deceived_f==2, na.rm=TRUE)/sum(table(df_275425_pz_rating$SP_debriefing_deceived_f))*100,2)`% of participants with P3~resid~ data stated that they did not believe that they would be chatting with one of the peers from the task (n= `r sum(is.na(df_150275_cz_rating$SP_debriefing_deceived_f))` and `r sum(is.na(df_275425_pz_rating$SP_debriefing_deceived_f))` missing this data, respectively). Given the potential for deception to affect results, additional analyses excluded those who did not endorse deception in the Supplement.
 
 # Discussion
 
-The current study found important links between SES and neural response to social feedback—SES was (a) related to aberrant responses to peer acceptance, and (b) moderated the association between neural response to feedback and negative affect assessed outside of the lab. Follow-up analyses indicated that lower SES adolescents who had a more blunted neural response to acceptance (as indicated by a smaller P300~resid~) reported greater daily experiences of negative affect. Importantly, analyses were not due to lifetime stressful life events nor symptoms of depression, highlighting the particular importance of SES. 
+The current study found important relationships between neighborhood SES, neural response to social feedback, and daily negative affect: our hypothesis was supported that neighborhood SES moderated the association between neural response to acceptance feedback and negative affect assessed outside of the lab. Follow-up analyses indicated that lower neighborhood SES adolescents who had a more blunted neural response to acceptance (as indicated by a smaller P3~resid~) reported greater daily experiences of negative affect. Importantly, our specificity analyses indicated that effects were not due to lifetime stressful life events nor symptoms of depression or anxiety, highlighting the particular importance of neighborhood SES. Additionally, our hypothesis that neighborhood SES would relate to neural response to acceptance feedback was also supported, reproducing a prior finding [@rappaportBehavioralPsychiatricCorrelates2024].
 
-## Linking SES to negative affect
+## Relationship between neighborhood SES and negative affect
 
-The present study provides novel evidence of one potential mechanism for why adolescents with low SES may be at heightened risk for internalizing psychopathology--through a blunted response to positive feedback. There are several potential pathways for this mechanism. One possibility is that low SES environments lead to greater negative affect  [@galloUnderstandingAssociationSocioeconomic2003], which in turn leads to blunted sensitivity to acceptance. A second possibility is that growing up in a low SES environment may make youth less sensitive to positive social feedback, relative to their higher SES peers. This interpersonal sensitivity may then lead to greater daily negative affect, and chronic experiences of negative affect is a robust risk factor for internalizing psychopathology [@minekaComorbidityAnxietyUnipolar1998]. Longitudinal studies have consistently shown that low SES prospectively predicts changes in the way youth report on their relationships [@simonsRelationalSchemasHostile2012; @simonsLearningBeBad2011], and that blunted sensitivity to acceptance is related to depression [@eisenbergerFMRIStudyCytokineinduced2009; @groschwitzDifferentialNeuralProcessing2016; @jankowskiFeelingLeftOut2018; @kumarIncreasedNeuralResponse2017; @beerAnxiouslyElaboratingSocial2016; @guyerLastingAssociationsEarlychildhood2014; @rappaportBrainResponsesSocial2020; @kujawaSocialProcessingEarly2017; @zhangDullSocialAcceptance2017, though see @peggBluntedSocialReward2019 and @rappaportBehavioralPsychiatricCorrelates2024a] and more generally negative affect [@tanAssociationsMaternalNegative2014]. However, as the present study cannot determine the causal direction between SES, brain activity to peer feedback, and daily negative affect, future longitudinal studies are needed to test this and alternative pathways from SES to psychopathology. 
+The present study provides novel evidence of one potential mechanism for why adolescents from low SES neighborhoods may be at heightened risk for internalizing psychopathology: through a blunted response to positive feedback. There are several potential pathways for this mechanism. One possibility is that low SES environments lead to greater negative affect [@galloUnderstandingAssociationSocioeconomic2003], which in turn leads to blunted sensitivity to acceptance. A second possibility is that growing up in a low SES environment may make adolescents less sensitive to positive social feedback, relative to their peers. This interpersonal insensitivity may then lead to greater daily negative affect, and chronic negative affect experiences is a robust risk factor for internalizing psychopathology [@minekaComorbidityAnxietyUnipolar1998]. Longitudinal studies have consistently shown that low SES prospectively predicts changes in the way youth report on their relationships [@simonsRelationalSchemasHostile2012; @simonsLearningBeBad2011], and that blunted sensitivity to acceptance is related to depression [@eisenbergerFMRIStudyCytokineinduced2009; @groschwitzDifferentialNeuralProcessing2016; @jankowskiFeelingLeftOut2018; @kumarIncreasedNeuralResponse2017; @beerAnxiouslyElaboratingSocial2016; @guyerLastingAssociationsEarlychildhood2014; @rappaportBrainResponsesSocial2020; @kujawaSocialProcessingEarly2017; @zhangDullSocialAcceptance2017] and generally more negative affect [@tanAssociationsMaternalNegative2014, though see @peggBluntedSocialReward2019 and @rappaportBehavioralPsychiatricCorrelates2024]. However, as the present study is cross-sectional, we cannot determine the temporal direction between neighborhood SES, brain activity to peer feedback, and daily negative affect, future longitudinal studies are needed to test this and alternative pathways from SES to psychopathology.
 
-To our knowledge, only one other study examined the association between SES and neural sensitivity to feedback; the present study replicates and expands on this work [@rappaportBehavioralPsychiatricCorrelates2024a]. While both studies were comparable in sample sizes and oversampled individuals with depression, the present study: 1) included a different social feedback task, 2) included a different measure of SES (ADI vs. income-to-needs), 3) had a younger sample (13—18-year-olds), (4) used data from two different, diverse metro areas and, 5) additionally tested whether SES acts in combination with neurobiological patterns to predict behavior outside of the lab. The use of ADI is a particularly notable advance as it may be a more reliable and objective measure of SES than income-to-needs as it (a) is a composite measure that accounts for many aspects of SES rather than a single measure (e.g., education, income) and (b) is derived from census data rather than self-report.
+**These findings however are consistent with broader developmental theories that hypothesize why some, but not all, youth from low SES environments are at increased risk for depression. Indeed, membership in other marginalized groups has been shown to interact with neural sensitivity to predict suicidality [@seahUnderstandingSuicideSexual2025; @eckstrandMedialPrefrontalCortex2022]. These findings and others suggest that neural sensitivity may be a key diathesis or vulnerability as implicated in diathesis stress models [@monroeDiathesisStressTheoriesContext1991; @meehlSchizotaxiaSchizotypySchizophrenia1962] or differential susceptibility models of depression [@belskyDiathesisStressDifferential2009; @belskyBetterWorseDifferential2007]. Diathesis-stress models suggest that adolescent depression is the result of greater lifetime stress coupled with a sensitivity to stress, although these effects may vary by the specific kinds of stress [@guyerAdolescentPsychopathologyRole2020]. For example, depression may result from interactions between hostile environments and brain responses to rejection [@mastenSubgenualAnteriorCingulate2011], or between peer victimization and brain responses to parental praise [@sequeiraNeuralActivationParental2019]. The present study suggests that growing up in a low SES neighborhood, which can lead to increased interpersonal rejection and/or decreased acceptance, may be especially harmful for people insensitive to being accepted by others. Additionally, since adolescence is a time of increased neuroplasticity and heightened salience of peers  [@nelsonSocialReorientationBrain2016], those living in a rejecting/discriminating environment who are also insensitive to acceptance may be particularly vulnerable during adolescence. That is, low SES exposes youth to discrimination, which, when combined with a blunted hedonic response to being accepted, may increase risk for depression.**
+
+Although the study was under-powered and not designed to examine a full mediation model, our findings that neighborhood SES is directly related to brain responses to peer feedback support a very plausible alternative explanation: that low SES environments *cause* individual differences in neural responses to peer feedback. For example, the “neural embedding of poverty” theory emphasizes corticolimbic circuitry as a mediator of how youth adapt to stressful environments [@hydeEcologicalApproachUnderstanding2020]. These theories suggest that as peers become more salient during adolescence, accepting and rejecting feedback by peers impacts adolescents’ affect more [@guyerNeurosciencePeerRelations2019; @somervilleTeenageBrainSensitivity2013]. However, chronically stressful environments (e.g., impoverished neighborhoods) may tune the brain towards threatening cues (e.g., rejection) so they can be avoided. Likewise, chronically unpredictable environments may lead to a negativity bias [@harhenIntervalTimingComputational2023]. Here, we add to this theory by proposing that stressful environments may also tune the brain away from rewarding cues (acceptance) since they are deemed less salient. This pattern of tuning towards threats and away from rewards is associated with depression [@dillonPerilPleasureRdocinspired2014; @rupprechterMajorDepressionImpairs2018] and greater difficulty forming and maintaining social relationships. Moreover, low SES environments provide fewer psychological buffers to stress (e.g., social cohesion), making peer relationships even more important for mental health [@levinePsychologicalBuffersPoor2017]. In other words, growing up in low SES environments may result in adolescents 1) attending to more negative and less positive peer information, which 2) further deprives them of buffers against stress: healthy peer relationships.
+
+We also examined participants’ ratings after receiving feedback, to determine whether these ratings showed similar patterns to brain responses. Similar to the ERP task effects, youth rated high-value acceptance as feeling better than rejection. However, neighborhood SES did not moderate associations between behavioral ratings and negative affect and was itself unrelated to behavioral ratings. One possible explanation is that self-reported ratings are less sensitive to individual differences in hedonic responses to acceptance than neural responses---all but six subjects rated feeling better after being accepted and worse after being rejected (by high-value peers). This would suggest that the relationship between neighborhood SES, response to peer acceptance/rejection, and negative affect may be more implicit than explicit.
+
+The present study replicates a prior finding that lower SES is related to a more blunted brain response to acceptance [@rappaportBehavioralPsychiatricCorrelates2024] but expands on this work. While the current study was comparable to this prior study in sample sizes and being oversampled for depression, the present study included: 1) a different social feedback task, 2) a different measure of SES (ADI vs. *family-reported* income-to-needs), 3) a younger sample (13--18-year-olds), and (4) data from two different, diverse metro areas. The current study also extended these findings by testing whether SES acts in combination with neurobiological patterns to predict affect outside of the lab. The use of ADI is a particularly notable advance in extending the findings to show that they reproduce with neighborhood-level SES rather than familial-reported SES.
 
 ## Limitations
 
-The results of the current study must also be considered in light of several limitations. First, although the area deprivation index provides a rich measure of the neighborhood in which youth are currently living, it does not capture other aspects of adolescents’ environment such as where they spend significant time (e.g., school, after-school activities). Second, we did not assess how long youth had been living at this address; it is possible that some youth had recently moved to their address (although due to low upward mobility in the USA [@chettyEconomicMobility2018] it is unlikely SES dramatically changed). Third, we did not examine how the perceived race or ethnicity of the peer giving feedback impacts brain responses. Half of the feedback came from White peers, while the other half came from peers perceived to be non-White. Thus, we were under-powered to test whether peer perceived race or ethnicity interacted with neural response to feedback. Fourth, one could question the validity of labeling the ERP components we identified as a RewP and P300. These components have, however, been identified in many other studies of social feedback within similar time windows and scalp topographies [@weinbergNeuralResponsesSocial2021; @kujawaSocialProcessingEarly2017; @rappaportBehavioralPsychiatricCorrelates2024a; @distefanoComparisonElectrocorticalResponse2018], and like other studies, we found that ERPs to acceptance were significantly greater than to rejection in the RewP time window but did not differ within the P300 time window [See Supplement, @rappaportBehavioralPsychiatricCorrelates2024a; @peggTimeCourseReactivity2022]. Fifth, we focused on brain response to acceptance residualized for rejection, rather than rejection residualized for acceptance. We did this for two reasons: 1) the RewP is considered to be sensitive to gains rather than losses [@proudfitRewardPositivityBasic2015], and 2) we were concerned that this would unnecessarily increase the number of statistical tests and not provide meaningful additional information. Nonetheless, when we examined responses to rejection residualized for acceptance, we found a similar pattern of results. Future studies could consider including a neutral condition [@peggTimeCourseReactivity2022], however it remains an empirical question what constitutes “neutral” social feedback [@funkhouserSocialFeedbackValence2020].
+The results of the current study must also be considered in light of several limitations. First, although the ADI provides a rich measure of the neighborhood in which youth are currently living, it does not capture other aspects of adolescents’ environment such as where they spend significant time (e.g., school, after-school activities), or their specific family SES. Neighborhood measures are better at measuring environmental/community factors (e.g., crime or violence, access to community resources, residents’ shared values and norms, etc.) but may be worse at measuring individual/family factors such as ability to afford childcare or educational opportunities. **Likewise, another limitation is that individual-level SES was not collected.** Future studies measuring SES at both the individual and neighborhood level will clarify their relative impact [e.g., @tsaiLowIndividualSocioeconomic2014]. Second, we did not assess how long youth lived at the address used to determine ADI, although due to low upward mobility in the USA [@chettyEconomicMobility2018] it is unlikely that SES dramatically changed. Third, we did not examine how the perceived race/ethnicity of the peer giving feedback during the task impacts brain responses. Half of the feedback came from peers that appear to be non-Hispanic White, while the other half came from peers perceived to be of another or multiple racial/ethnic identities. Thus, we were under-powered to test whether peer perceived race/ethnicity interacted with neural response to feedback. Fourth, we focused on brain response to acceptance residualized for rejection, rather than rejection residualized for acceptance. We did this because we were concerned that this would unnecessarily increase the number of statistical tests and not provide meaningful additional information. Future studies could consider including a neutral comparison condition [@peggTimeCourseReactivity2022], however it remains an empirical question what constitutes "neutral" social feedback [@funkhouserSocialFeedbackValence2020]. Fifth, the present study did not test mediational effects, such as whether brain responses to peer feedback mediate the relationship between neighborhood disadvantage and daily affect, given concerns about drawing conclusions about mediation from cross-sectional data [@maxwellBiasCrossSectionalAnalyses2011].
 
-In conclusion, this study has implications for clinical research on the role of SES in mental health. Recent studies are beginning to elucidate the role and consequences of demographic factors [@correaEthnicDifferencesBehavioral2022] on  mental health symptoms as well as the underlying neurobiological mechanisms [@sheridanChapter13Neurodevelopmental2020; @palacios-barriosPovertySelfregulationConnecting2019; @barchEarlyChildhoodSocioeconomic2022]. Here, we have shown that SES is related to certain neurobiological patterns and that SES in combination with neurobiological patterns can explain some variance in risk to adolescents’ mental health. Clinically, such findings may lead to a better understanding of who is at greatest risk, and more targeted interventions and prevention efforts. For example, prevention and intervention focused on increasing hedonic responses to acceptance in safe, supportive environments may alleviate experiences of negative affect and improve positive affect [@dellacquaLinkingSocialReward2024; @pollakSystematicReviewIntervention2023]. In the absence of societal changes that lift youth out of poverty, understanding how SES interacts with individual vulnerabilities will be integral to addressing the growing youth mental health crisis.
+In conclusion, this study has clinical implications for the role of SES in mental health. Studies are beginning to elucidate the role and consequences of demographic factors [@correaEthnicDifferencesBehavioral2022] on mental health symptoms as well as underlying neurobiological mechanisms [@sheridanChapter13Neurodevelopmental2020; @palacios-barriosPovertySelfregulationConnecting2019; @barchEarlyChildhoodSocioeconomic2022]. Here, we showed that neighborhood SES is related to certain neurobiological patterns and that SES, in combination with neurobiological patterns, can explain significant variance in risk to adolescents' mental health. Clinically, such findings may lead to a better understanding of who is at greatest risk, and more targeted interventions and prevention efforts. Several potentially fruitful neighborhood/community interventions exist, though with mixed support [@buechnerCommunityInterventionsAnxiety2023]. Increasing collective efficacy---i.e., a combination of collective regulation and trust within a community [@butelRoleCollectiveEfficacy2019; @ohmerPreventingViolenceDisadvantaged2016]---is often a target of these interventions and may improve responsivity to peer acceptance given its emphasis on belonging and acceptance. More generally, in the absence of societal changes that lift youth out of poverty, understanding how SES interacts with individual vulnerabilities will be integral to addressing the growing youth mental health crisis.
 
 \newpage
 
 # Acknowledgments
-The authors would like to thank all participants.
 
-# Disclosures
-This work was supported by the National Institute of Mental Health, including R01 MH119771, T32 MH126368, K23 MH129607, and K99 MH133991. The content is solely the responsibility of the authors and does not necessarily represent the official views of the National Institutes of Health. RPA is an unpaid scientific advisor for Ksana Health and is a paid scientific advisor for Get Sonar, Inc. No other authors have conflicts of interest to disclose.
+The authors would like to thank all participants. Analyses were not preregistered. This work was supported by the National Institute of Mental Health, including R01 MH119771 (RPA and SAS), T32 MH126368 (BIR), K23 MH129607 (AML), K99 MH133991 (LYL), and K23 MH136421 (BIR). RPA and DP also received support through the Morgan Stanley Foundation. The content is solely the responsibility of the authors and does not necessarily represent the official views of the National Institutes of Health. Analysis code is available on Github (https://github.com/brappaport/BUDS-work.git). Data are available via the NIMH Data Archive (NDA).
+
+# Conflicts of Interest
+
+In the past 3 years, Dr. Auerbach has received funding from NIH/NIMH, the Morgan Stanley Foundation, and the Erick Shirley Foundation for Mental Health. He serves on the scientific advisory board for the Jake Collective and has received consulting fees and equity from Get Sonar, Inc. Dr. Auerbach also receives consulting fees from RPA Health Consulting, Inc. and Covington & Burling LLP, which is representing a social media company in litigation. No other authors have conflicts of interest to disclose.
 
 # References
 
@@ -591,8 +712,9 @@ This work was supported by the National Institute of Mental Health, including R0
 :::
 
 # Figure Legends
-Figure 1. A) Example of trial from chatroom task. B) Grand average ERP for acceptance and rejection feedback from high-value peers and topographic maps. Gray sections of the graph represent time windows where ERP components were extracted at Cz electrode for the RewP (top) and Pz electrode for the P300 (bottom).
 
-Figure 2. Relationship between SES and brain responses to acceptance (relative to rejection) for RewP~resid~ and P300~resid~ ERP components.
+Figure 1. A) Example of trial from chatroom task. B) Grand average ERP for acceptance and rejection feedback from high-value peers and topographic maps. Gray sections of the graph represent time windows where ERP components were extracted at Cz electrode for the P2 (top) and Pz electrode for the P3 (bottom). Shaded region around lines indicates 95% confidence interval.
 
-Figure 3. Interactions for which SES significantly moderated association between brain responses to acceptance and negative affect. Orange lines = -1 standard deviation below the mean SES; Blue lines = +1 standard deviation above the mean. SES x RewP~resid~ interaction: $\beta$= `r round3(rewp_na_stat$estimate)`, 95% CI = [`r (rewp_na_stat$lower)`,`r (rewp_na_stat$upper)`], p= `r round3(rewp_na_stat$p.value)`; no simple slopes significant. SES x P300~resid~ to acceptance: $\beta$= `r round3(p300_na_stat$estimate)`, 95% CI = [`r (p300_na_stat$lower)`, `r (p300_na_stat$upper)`], p= `r round3(p300_na_stat$p.value)`; Simple slope significant for SES -1 SD.
+Figure 2. Relationship between SES and brain responses to acceptance (relative to rejection) for P2~resid~ and P3~resid~ ERP components.
+
+Figure 3. Interactions for which SES significantly moderated association between brain responses to acceptance and negative affect. Orange lines = -1 standard deviation below the mean SES; Blue lines = +1 standard deviation above the mean. SES x P2~resid~ interaction: $\beta$= `r round3(p2_na_stat$estimate)`, 95% CI = [`r (p2_na_stat$lower)`,`r (p2_na_stat$upper)`], p= `r round3(p2_na_stat$p.value)`; no simple slopes significant. SES x P3~resid~ to acceptance: $\beta$= `r round3(p3_na_stat$estimate)`, 95% CI = [`r (p3_na_stat$lower)`, `r (p3_na_stat$upper)`], p= `r round3(p3_na_stat$p.value)`; Simple slope significant for SES -1 SD.
